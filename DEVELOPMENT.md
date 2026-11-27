@@ -46,3 +46,12 @@ Design decisions:
   be applied by the bootstrap automatically — open question whether
   that crosses the consent line.
 - After the first external user run: log their friction here.
+
+Post-build discovery (first CI run): **vibecode-skill is a private
+repo** — anonymous clone fails, which the first e2e hit immediately.
+Design consequence, actually an improvement: the bootstrap clones only
+the skill (polycheck installs from public PyPI; `polycheck init` comes
+from the installed binary, so the polycheck clone was never needed).
+The fallback chain is git clone → authenticated `gh repo clone` → clear
+error naming `gh auth login`. CI e2e skips cleanly without a
+`HARNESS_PAT` secret and runs the full bootstrap once the secret exists.
