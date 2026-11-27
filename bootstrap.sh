@@ -1,0 +1,238 @@
+#!/usr/bin/env bash
+# vibecode-harness bootstrap — one command for Philip Hofmann's coding
+# harness: the vibecode skill (operating rulebook + repo onboarding)
+# and polycheck (static-analysis verifier fleet), wired into the
+# user's MCP-capable coding agent.
+#
+# Security stance (same rule as the tools it installs): nothing is
+# piped from the network into a shell — the repos are cloned and
+# reviewable, remote installers (sonarless) are printed for the human
+# to run, Docker is never installed by this script. Package-manager
+# installs (pipx) run directly because the user invoked this script
+# deliberately.
+#
+# Usage:
+#   ./bootstrap.sh [hosts...] [--dir DIR] [--dry-run]
+#   hosts: kilo claude opencode pi codex (default: auto-detect, else prompt)
+set -euo pipefail
+
+VERSION="0.1.0"
+HARNESS_DIR="${HOME}/.vibecode-harness"
+SKILL_REPO="https://github.com/Phhofm/vibecode-skill.git"
+POLYCHECK_REPO="https://github.com/Phhofm/polycheck.git"
+
+DRY=0
+HOSTS=()
+
+# Agent hosts: name → directory whose existence marks an installation.
+# A case function, not an associative array: macOS still ships bash 3.2,
+# which lacks declare -A (vibecode skill §6: verify against the oldest
+# bash you claim to support).
+host_root() {
+  case "$1" in
+    kilo) echo "$HOME/.kilo" ;;
+    claude) echo "$HOME/.claude" ;;
+    opencode) echo "$HOME/.config/opencode" ;;
+    pi) echo "$HOME/.pi/agent" ;;
+    codex) echo "$HOME/.codex" ;;
+  esac
+}
+ALL_HOSTS=(kilo claude opencode pi codex)
+
+usage() {
+  cat <<EOF
+vibecode-harness bootstrap v$VERSION
+
+Usage: ./bootstrap.sh [hosts...] [--dir DIR] [--dry-run]
+
+  hosts      any of: ${ALL_HOSTS[*]} (default: auto-detect existing agent dirs)
+  --dir DIR  where the repos are cloned (default: $HARNESS_DIR)
+  --dry-run  print every step without executing anything
+EOF
+}
+
+step() { printf '\n== %s\n' "$*"; }
+info() { printf '   %s\n' "$*"; }
+warn() { printf '   [warn] %s\n' "$*"; }
+die() { printf '   [error] %s\n' "$*" >&2; exit 1; }
+
+run() {
+  if [ "$DRY" = "1" ]; then
+    info "[dry-run] $*"
+  else
+    "$@"
+  fi
+}
+
+parse_args() {
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --dry-run) DRY=1 ;;
+      --dir) shift; HARNESS_DIR="${1:?--dir needs a value}" ;;
+      -h|--help) usage; exit 0 ;;
+      *)
+        case " ${ALL_HOSTS[*]} " in
+          *" $1 "*) HOSTS+=("$1") ;;
+          *) die "unknown argument or host: $1 (see --help)" ;;
+        esac
+        ;;
+    esac
+    shift
+  done
+}
+
+# --- prerequisites ---------------------------------------------------------
+
+require_pipx() {
+  step "1/6 Prerequisites"
+  have() { command -v "$1" >/dev/null 2>&1; }
+
+  have git || die "git is required - install it via your package manager, then re-run"
+  info "git: $(git --version | head -1)"
+
+  have python3 || die "python3 is required (>= 3.10)"
+  info "python3: $(python3 --version 2>&1 | head -1)"
+
+  if ! have pipx; then
+    # Keep this a human step: pipx installation is OS-specific and we do
+    # not pipe install scripts (same policy as the tools below).
+    cat >&2 <<'EOF'
+   [error] pipx is required but not installed. Install it, then re-run:
+     Debian/Ubuntu:  sudo apt install pipx && pipx ensurepath
+     Fedora:         sudo dnf install pipx && pipx ensurepath
+     macOS (brew):   brew install pipx && pipx ensurepath
+     Arch:           sudo pacman -S python-pipx && pipx ensurepath
+   Or run this bootstrap from inside your coding agent and let it help.
+EOF
+    exit 1
+  fi
+  info "pipx: $(pipx --version 2>&1 | head -1)"
+
+  if have docker; then
+    info "docker: present (SonarQube via sonarless can run)"
+  else
+    warn "docker not found - SonarQube (sonarless) stays unavailable until you install Docker; everything else works"
+  fi
+
+  if command -v sonarless >/dev/null 2>&1 \
+    || [ -x "${HOME}/.sonarless/sonarless" ]; then
+    info "sonarless: found"
+  else
+    warn "sonarless not found - to add SonarQube to deep scans, run this yourself and re-run bootstrap:"
+    warn "  curl -sSL https://raw.githubusercontent.com/gitricko/sonarless/main/install.sh | bash"
+  fi
+}
+
+# --- repos -----------------------------------------------------------------
+
+fetch_repos() {
+  step "2/6 Fetching the harness repos into $HARNESS_DIR"
+  run mkdir -p "$HARNESS_DIR"
+  names=(vibecode-skill polycheck)
+  urls=("$SKILL_REPO" "$POLYCHECK_REPO")
+  for i in "${!names[@]}"; do
+    name=${names[$i]}
+    url=${urls[$i]}
+    if [ -d "$HARNESS_DIR/$name/.git" ]; then
+      run git -C "$HARNESS_DIR/$name" pull --ff-only
+    else
+      run git clone --depth 1 "$url" "$HARNESS_DIR/$name"
+    fi
+  done
+}
+
+# --- polycheck -------------------------------------------------------------
+
+install_polycheck() {
+  step "3/6 Installing polycheck (pipx)"
+  # No version math here: `pipx upgrade` is idempotent and skips the
+  # GNU-sort -V dependency (BSD sort on macOS lacks it).
+  if command -v polycheck >/dev/null 2>&1; then
+    info "polycheck $(polycheck --version 2>/dev/null | head -1) found - upgrading to latest"
+    run pipx upgrade polycheck
+  else
+    run pipx install polycheck
+  fi
+  run polycheck --version
+}
+
+# --- hosts -----------------------------------------------------------------
+
+resolve_hosts() {
+  step "4/6 Wiring the skill + polycheck into your coding agent(s)"
+  if [ "${#HOSTS[@]}" -eq 0 ]; then
+    for h in "${ALL_HOSTS[@]}"; do
+      # if-form, not `&&`: a failing test as the loop body's last
+      # statement would trip `set -e` via the for loop's status.
+      if [ -d "$(host_root "$h")" ]; then
+        HOSTS+=("$h")
+      fi
+    done
+  fi
+  if [ "${#HOSTS[@]}" -eq 0 ]; then
+    if [ ! -t 0 ]; then
+      die "no agent dirs detected and no hosts given - pass one or more of: ${ALL_HOSTS[*]}"
+    fi
+    info "no existing agent directories detected - pick what to wire:"
+    select pick in "${ALL_HOSTS[@]}" "done"; do
+      [ -z "$pick" ] && continue
+      [ "$pick" = "done" ] && break
+      case " ${HOSTS[*]-} " in *" $pick "*) ;; *) HOSTS+=("$pick") ;; esac
+    done
+    [ "${#HOSTS[@]}" -gt 0 ] || die "no host selected"
+  fi
+  info "wiring: ${HOSTS[*]}"
+
+  for h in "${HOSTS[@]}"; do
+    run "$HARNESS_DIR/vibecode-skill/install.sh" "$h"
+    run polycheck init --host "$h" --scope global --yes
+  done
+}
+
+# --- smoke test ------------------------------------------------------------
+
+verify_stack() {
+  step "5/6 Smoke test: do the verifiers actually work?"
+  # verify-tools runs each installed analyzer against a repo with seeded
+  # defects - a verifier that silently broke fails here, not in your code.
+  run polycheck verify-tools
+}
+
+# --- handoff ---------------------------------------------------------------
+
+handoff() {
+  step "6/6 Done - your harness is wired"
+  cat <<EOF
+
+   What you have now:
+   - vibecode skill: operating rulebook + repo onboarding, loaded by your agent
+   - polycheck: lint/type/security/dead-code/secrets/SonarQube fleet + MCP server
+
+   Start using it:
+   1. Open your coding agent in any project.
+   2. Say:  onboard this repo
+      The skill runs the polycheck deep scan, analyzes structure, tests,
+      and docs, then proposes an improvement plan (nothing fixed silently).
+   3. Missing analyzers? Your agent will show the profile plan with
+      agent-executable and human-executable installs - nothing installs
+      without your approval.
+
+   Not installed yet (human steps): see the warnings above.
+   Re-run ./bootstrap.sh any time to update everything.
+EOF
+}
+
+main() {
+  parse_args "$@"
+  if [ "$DRY" = "1" ]; then
+    info "dry run - no changes will be made"
+  fi
+  require_pipx
+  fetch_repos
+  install_polycheck
+  resolve_hosts
+  verify_stack
+  handoff
+}
+
+main "$@"
