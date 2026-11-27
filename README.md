@@ -22,11 +22,13 @@ cd vibecode-harness
 ```
 
 The bootstrap detects which agent directories exist (Kilo, Claude Code,
-OpenCode, pi, Codex), clones the two repos into `~/.vibecode-harness/`,
-installs polycheck via pipx, wires the skill into your agent's chat
-(stamped instruction block), runs `polycheck init`, then smoke-tests the
-verifier fleet with `polycheck verify-tools` — seeded defects, so a
-silently broken analyzer fails here instead of in your code.
+OpenCode, pi, Codex), clones the vibecode skill into
+`~/.vibecode-harness/` (authenticated `gh` clone if the repo is
+private), installs polycheck from PyPI via pipx, wires the skill into
+your agent's chat (stamped instruction block), runs `polycheck init`,
+then smoke-tests the verifier fleet with `polycheck verify-tools` —
+seeded defects, so a silently broken analyzer fails here instead of in
+your code.
 
 Then, in any project, say: **"onboard this repo"** — the skill runs the
 polycheck deep scan, analyzes structure / tests / docs, and proposes an

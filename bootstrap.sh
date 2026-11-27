@@ -19,7 +19,6 @@ set -euo pipefail
 VERSION="0.1.0"
 HARNESS_DIR="${HOME}/.vibecode-harness"
 SKILL_REPO="https://github.com/Phhofm/vibecode-skill.git"
-POLYCHECK_REPO="https://github.com/Phhofm/polycheck.git"
 
 DRY=0
 HOSTS=()
@@ -126,19 +125,23 @@ EOF
 # --- repos -----------------------------------------------------------------
 
 fetch_repos() {
-  step "2/6 Fetching the harness repos into $HARNESS_DIR"
+  step "2/6 Fetching the vibecode skill into $HARNESS_DIR"
+  # polycheck itself installs from public PyPI (step 3) — no clone needed;
+  # `polycheck init` comes from the installed binary.
   run mkdir -p "$HARNESS_DIR"
-  names=(vibecode-skill polycheck)
-  urls=("$SKILL_REPO" "$POLYCHECK_REPO")
-  for i in "${!names[@]}"; do
-    name=${names[$i]}
-    url=${urls[$i]}
-    if [ -d "$HARNESS_DIR/$name/.git" ]; then
-      run git -C "$HARNESS_DIR/$name" pull --ff-only
-    else
-      run git clone --depth 1 "$url" "$HARNESS_DIR/$name"
-    fi
-  done
+  name=vibecode-skill
+  if [ -d "$HARNESS_DIR/$name/.git" ]; then
+    run git -C "$HARNESS_DIR/$name" pull --ff-only
+  elif run git clone --depth 1 "$SKILL_REPO" "$HARNESS_DIR/$name"; then
+    : # anonymous clone worked (public repo)
+  elif command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1; then
+    # Private repo: gh's authenticated clone works where anonymous git
+    # cannot. Same consent class as the repos it already accesses.
+    info "anonymous clone failed - falling back to authenticated gh clone"
+    run gh repo clone Phhofm/vibecode-skill "$HARNESS_DIR/$name" -- --depth 1
+  else
+    die "could not clone $SKILL_REPO (private?) - run 'gh auth login' or get repository access, then re-run"
+  fi
 }
 
 # --- polycheck -------------------------------------------------------------
