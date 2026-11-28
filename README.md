@@ -1,7 +1,13 @@
 # vibecode-harness
 
-One command that turns any machine with a coding agent into Philip
-Hofmann's full coding harness:
+Two good tools that need four manual setup steps to work together are
+tools most people never combine — the setup friction wins. This repo is
+the missing one command: it wires Philip Hofmann's coding harness onto
+a machine in one reviewable step, and proves the verifiers actually
+work before you ever point them at real code.
+
+One command that turns any machine with a coding agent into that
+harness:
 
 - **vibecode skill** — the operating rulebook every coding task follows
   (understand before coding, TDD, simplicity ladder, security checklist,
