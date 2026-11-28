@@ -34,6 +34,7 @@ def run_bootstrap(
         capture_output=True,
         text=True,
         timeout=60,
+        check=False,  # the tests assert on returncode and output themselves
     )
 
 
