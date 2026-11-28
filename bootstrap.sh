@@ -244,9 +244,13 @@ except Exception:
     info "non-interactive session - install them later: polycheck install $plan"
     return
   fi
-  # shellcheck disable=SC2086 — deliberate word split into tool names
-  # -y: the bootstrap's own prompt above was the consent gate.
-  run polycheck install -y $plan
+  # Deliberate word split into tool names; -y because the bootstrap's
+  # own prompt above was the consent gate.
+  # Partial failures are tolerated: polycheck exits 1 when any install
+  # fails (e.g. an analyzer without a wheel for this Python), and the
+  # doctor plan remains the truth - a re-run retries only the missing.
+  # shellcheck disable=SC2086
+  run polycheck install -y $plan || warn "some analyzer installs failed - a re-run retries only the missing ones"
 }
 
 verify_stack() {
