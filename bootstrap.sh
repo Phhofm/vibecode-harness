@@ -21,6 +21,7 @@ HARNESS_DIR="${HOME}/.vibecode-harness"
 SKILL_REPO="https://github.com/Phhofm/vibecode-skill.git"
 
 DRY=0
+YES=0
 HOSTS=()
 
 # Agent hosts: name → directory whose existence marks an installation.
@@ -47,6 +48,7 @@ Usage: ./bootstrap.sh [hosts...] [--dir DIR] [--dry-run]
   hosts      any of: ${ALL_HOSTS[*]} (default: auto-detect existing agent dirs)
   --dir DIR  where the repos are cloned (default: $HARNESS_DIR)
   --dry-run  print every step without executing anything
+  --yes      answer yes to the agent-installable analyzer install
 EOF
 }
 
@@ -67,6 +69,7 @@ parse_args() {
   while [ $# -gt 0 ]; do
     case "$1" in
       --dry-run) DRY=1 ;;
+      --yes) YES=1 ;;
       --dir) shift; HARNESS_DIR="${1:?--dir needs a value}" ;;
       -h|--help) usage; exit 0 ;;
       *)
@@ -83,7 +86,7 @@ parse_args() {
 # --- prerequisites ---------------------------------------------------------
 
 require_pipx() {
-  step "1/6 Prerequisites"
+  step "1/7 Prerequisites"
   have() { command -v "$1" >/dev/null 2>&1; }
 
   have git || die "git is required - install it via your package manager, then re-run"
@@ -125,7 +128,7 @@ EOF
 # --- repos -----------------------------------------------------------------
 
 fetch_repos() {
-  step "2/6 Fetching the vibecode skill into $HARNESS_DIR"
+  step "2/7 Fetching the vibecode skill into $HARNESS_DIR"
   # polycheck itself installs from public PyPI (step 3) — no clone needed;
   # `polycheck init` comes from the installed binary.
   run mkdir -p "$HARNESS_DIR"
@@ -147,7 +150,7 @@ fetch_repos() {
 # --- polycheck -------------------------------------------------------------
 
 install_polycheck() {
-  step "3/6 Installing polycheck (pipx)"
+  step "3/7 Installing polycheck (pipx)"
   # No version math here: `pipx upgrade` is idempotent and skips the
   # GNU-sort -V dependency (BSD sort on macOS lacks it).
   if command -v polycheck >/dev/null 2>&1; then
@@ -156,13 +159,19 @@ install_polycheck() {
   else
     run pipx install polycheck
   fi
+  # Fresh machines: pipx installs apps to ~/.local/bin, which is not on
+  # this shell's PATH until ensurepath + relogin. The bootstrap needs
+  # polycheck immediately (steps 4-6), and the user's future shells
+  # need ensurepath.
+  export PATH="$HOME/.local/bin:$PATH"
+  run pipx ensurepath
   run polycheck --version
 }
 
 # --- hosts -----------------------------------------------------------------
 
 resolve_hosts() {
-  step "4/6 Wiring the skill + polycheck into your coding agent(s)"
+  step "4/7 Wiring the skill + polycheck into your coding agent(s)"
   if [ "${#HOSTS[@]}" -eq 0 ]; then
     for h in "${ALL_HOSTS[@]}"; do
       # if-form, not `&&`: a failing test as the loop body's last
@@ -194,8 +203,54 @@ resolve_hosts() {
 
 # --- smoke test ------------------------------------------------------------
 
+install_analyzers() {
+  step "5/7 Installing the agent-installable analyzers"
+  if [ "$DRY" = "1" ]; then
+    info "[dry-run] polycheck install (agent-executable analyzers, per the doctor plan)"
+    return
+  fi
+  # Consent gate: this is THE one yes that mass-installs. Only
+  # agent-executable tools (pipx/npm class) go here — Docker, sonarless
+  # and shellcheck stay human-executed (see the warnings from step 1).
+  local plan
+  plan=$(polycheck doctor --json "$PWD" 2>/dev/null | python3 -c "
+import json, sys
+try:
+    p = json.load(sys.stdin)
+    names = [m['name'] for m in p['profile_plan']['deep']['missing']
+             if m['executor'] == 'agent']
+    print(' '.join(names))
+except Exception:
+    print('')
+") || plan=""
+  if [ -z "$plan" ]; then
+    info "nothing to auto-install (human-executable steps remain above)"
+    return
+  fi
+  local count
+  count=$(printf '%s\n' $plan | wc -l)
+  if [ "$YES" = "1" ]; then
+    info "--yes: installing $count analyzers ($plan)"
+  elif [ -t 0 ]; then
+    printf '   Install %s analyzers now (%s)? [Y/n] ' "$count" "$plan"
+    read -r answer
+    case "$answer" in
+      n|N|no)
+        info "skipped - your agent can install them later via the guided flow"
+        return
+        ;;
+    esac
+  else
+    info "non-interactive session - install them later: polycheck install $plan"
+    return
+  fi
+  # shellcheck disable=SC2086 — deliberate word split into tool names
+  # -y: the bootstrap's own prompt above was the consent gate.
+  run polycheck install -y $plan
+}
+
 verify_stack() {
-  step "5/6 Smoke test: do the verifiers actually work?"
+  step "6/7 Smoke test: do the verifiers actually work?"
   # verify-tools runs each installed analyzer against a repo with seeded
   # defects - a verifier that silently broke fails here, not in your code.
   run polycheck verify-tools
@@ -204,7 +259,7 @@ verify_stack() {
 # --- handoff ---------------------------------------------------------------
 
 handoff() {
-  step "6/6 Done - your harness is wired"
+  step "7/7 Done - your harness is wired"
   cat <<EOF
 
    What you have now:
@@ -234,6 +289,7 @@ main() {
   fetch_repos
   install_polycheck
   resolve_hosts
+  install_analyzers
   verify_stack
   handoff
 }

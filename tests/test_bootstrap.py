@@ -60,15 +60,17 @@ def test_dry_run_prints_every_step_and_changes_nothing(tmp_path: Path):
     assert result.returncode == 0, result.stdout + result.stderr
     out = result.stdout + result.stderr
     for marker in (
-        "1/6 Prerequisites",
-        "2/6 Fetching",
-        "3/6 Installing polycheck",
-        "4/6 Wiring",
-        "5/6 Smoke test",
-        "6/6 Done",
+        "1/7 Prerequisites",
+        "2/7 Fetching",
+        "3/7 Installing polycheck",
+        "4/7 Wiring",
+        "5/7 Installing the agent-installable",
+        "6/7 Smoke test",
+        "7/7 Done",
         "[dry-run] git clone",
         "[dry-run] pipx install polycheck",
         "[dry-run] polycheck init --host kilo",
+        "[dry-run] polycheck install (agent-executable analyzers, per the doctor plan)",
         "[dry-run] polycheck verify-tools",
     ):
         assert marker in out, f"missing: {marker}"
