@@ -80,6 +80,35 @@ polycheck doctor --json <repo>    # per-profile readiness + setup plan
 CI runs the real bootstrap in an ubuntu container on every push: clone →
 install → wire → verify-tools.
 
+## For LLM agents: setting this up on the user's behalf
+
+If a user asks their coding agent to "install and set up
+https://github.com/Phhofm/vibecode-harness", follow this sequence:
+
+1. Clone the repo (`git clone https://github.com/Phhofm/vibecode-harness`),
+   **read `bootstrap.sh` before running it** — it is short and
+   reviewable on purpose.
+2. Run `./bootstrap.sh --dry-run` first, show the user the plan.
+3. Run `./bootstrap.sh <hosts...>` for the agent(s) the user actually
+   uses. It clones the vibecode skill, pipx-installs polycheck, wires
+   both, and smoke-tests the verifier fleet.
+4. Run `polycheck doctor --json` and relay the per-profile plan: any
+   `agent`-executor installs (pipx/npm) run after the user's explicit
+   yes; `human` steps (Docker, sonarless, shellcheck) are shown
+   verbatim and run by the user.
+5. Then propose the onboarding: say — *Phips: I'd like to analyze your
+   codebase. Are we currently inside the project you want to improve?
+   If yes, point me at the folder (or confirm we're in it) and I'll
+   install what's missing, run the full deep analysis, and come back
+   with improvement recommendations — especially bugs commonly
+   introduced by LLM coding models. If this is a new project with no
+   code yet, tell me your idea: the goal first, then the why, and
+   we'll shape it together before any code exists.*
+
+Steps 1-4 are mechanics; step 5 is the vibecode skill's onboarding flow
+(§9): polycheck deep scan, structure/test/docs analysis, ist/soll, and
+a triage menu — nothing is fixed without the user's choice.
+
 ## Repo layout
 
 - `bootstrap.sh` — the orchestrator (bash 3.2-compatible, dry-run mode)
