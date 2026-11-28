@@ -63,11 +63,7 @@ The polycheck verifier flags already handle Windows console behavior.
 
 ## Tested on
 
-Development and testing happen on **Ubuntu Budgie** (Linux) with the
-**Kilo Code** VS Code extension as the primary agent host, driven by
-GLM models. The tools are built to be portable (Linux + macOS first;
-Windows via Git Bash/WSL), but treat other OSes and hosts as
-less-tested — reports welcome.
+**Tested with Kilo Code VS Code Extension using GLM 5.3 Flash on Ubuntu Budgie.**
 
 ## Verify before trusting
 
