@@ -28,9 +28,8 @@ cd vibecode-harness
 ```
 
 The bootstrap detects which agent directories exist (Kilo, Claude Code,
-OpenCode, pi, Codex), clones the vibecode skill into
-`~/.vibecode-harness/` (authenticated `gh` clone if the repo is
-private), installs polycheck from PyPI via pipx, wires the skill into
+OpenCode, pi, Codex), clones the (public) vibecode skill into
+`~/.vibecode-harness/` and installs polycheck from PyPI via pipx, wires the skill into
 your agent's chat (stamped instruction block), runs `polycheck init`,
 then smoke-tests the verifier fleet with `polycheck verify-tools` —
 seeded defects, so a silently broken analyzer fails here instead of in
@@ -61,6 +60,14 @@ your agent re-verifies readiness before any scan.
 v1 targets Linux and macOS. On Windows, run `bootstrap.sh` from Git Bash
 or WSL (pipx, Docker Desktop, and shellcheck via scoop/choco all work).
 The polycheck verifier flags already handle Windows console behavior.
+
+## Tested on
+
+Development and testing happen on **Ubuntu Budgie** (Linux) with the
+**Kilo Code** VS Code extension as the primary agent host, driven by
+GLM models. The tools are built to be portable (Linux + macOS first;
+Windows via Git Bash/WSL), but treat other OSes and hosts as
+less-tested — reports welcome.
 
 ## Verify before trusting
 
