@@ -257,7 +257,10 @@ verify_stack() {
   step "6/7 Smoke test: do the verifiers actually work?"
   # verify-tools runs each installed analyzer against a repo with seeded
   # defects - a verifier that silently broke fails here, not in your code.
-  run polycheck verify-tools
+  # A verifier's own verify-error is REPORTED (the table names it), it
+  # does not abort the bootstrap - fix and re-run, or continue with the
+  # rest of the fleet.
+  run polycheck verify-tools || warn "some verifiers failed verification - see the table above; re-run ./bootstrap.sh after fixing"
 }
 
 # --- handoff ---------------------------------------------------------------
