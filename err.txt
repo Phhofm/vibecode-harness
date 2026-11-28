@@ -1,0 +1,3 @@
+[32m INFO[0m [2mzizmor[0m[2m:[0m 🌈 zizmor v1.33.1
+[33m WARN[0m [1maudit[0m[2m:[0m [2mzizmor[0m[2m:[0m zizmor is running in offline mode by default; some audits and auto-fixes will not be available. see https://docs.zizmor.sh/usage/#operating-modes for details
+[32m INFO[0m [1maudit[0m[2m:[0m [2mzizmor[0m[2m:[0m 🌈 completed ./.github/workflows/ci.yml
