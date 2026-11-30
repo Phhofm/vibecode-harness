@@ -69,7 +69,7 @@ Then open your coding agent in any project and say: **`onboard this repo`**.
 ./bootstrap.sh --update    # pull the skill repo, re-sync it into your agents, upgrade polycheck
 ```
 
-`--health` checks all six layers (prerequisites, skill clone, per-host skill versions, polycheck vs PyPI, analyzer readiness, verifier smoke test) and prints the exact fix command for every gap — it never installs anything itself. `--update` applies the version fixes. `--update` re-syncs the skill into every agent that already has it and upgrades polycheck — it skips `polycheck init`, analyzer installs, and the smoke test, so it is safe to run any time, and ends with `install.sh --check`, which reports the installed vs. repo skill version per agent.
+`--health` checks all six layers (prerequisites, skill clone, per-host skill versions, polycheck vs PyPI, analyzer readiness, verifier smoke test) and prints the exact fix command for every gap — it never installs anything itself. `--health --json` emits the same report as machine-readable JSON on stdout (same exit codes) so your agent can consume it directly; the JSON emitter is pure bash, so the report works even on machines where python3 itself is missing — exactly the state it exists to report. `--update` applies the version fixes. `--update` re-syncs the skill into every agent that already has it and upgrades polycheck — it skips `polycheck init`, analyzer installs, and the smoke test, so it is safe to run any time, and ends with `install.sh --check`, which reports the installed vs. repo skill version per agent.
 
 ## Foundations & References
 

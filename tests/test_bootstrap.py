@@ -6,6 +6,7 @@ prerequisite messaging, and the argument handling without side effects.
 """
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import subprocess
@@ -203,7 +204,8 @@ def stub_polycheck(home: Path) -> str:
 
 
 def stub_git(home: Path, remote_head: str | None) -> str:
-    """git stub: --version, rev-parse HEAD, ls-remote (None = fail)."""
+    """git stub: rev-parse HEAD and ls-remote (None = fail). Matches on
+    the whole argv because bootstrap calls `git -C <dir> <subcommand>`."""
     ls = (
         f"printf '%s\\tHEAD\\n' '{remote_head}' ;;\n  "
         if remote_head
@@ -212,10 +214,10 @@ def stub_git(home: Path, remote_head: str | None) -> str:
     return stub_bin(
         home,
         "git",
-        "case \"$1 $2\" in\n"
-        "  '--version '*) echo 'git version 2.43.0' ;;\n"
-        "  'rev-parse HEAD') echo '1111111111111111111111111111111111111111' ;;\n"
-        f"  'ls-remote'*) {ls}"
+        "case \"$*\" in\n"
+        "  *'git version'*) echo 'git version 2.43.0' ;;\n"
+        "  *'rev-parse'*) echo '1111111111111111111111111111111111111111' ;;\n"
+        f"  *'ls-remote'*) {ls}"
         "  *) : ;;\n"
         "esac\n"
         "exit 0",
@@ -329,3 +331,104 @@ def test_pi_and_codex_skip_unsupported_polycheck_init(tmp_path: Path):
     assert "polycheck init --host codex" not in out
     assert "no native 'pi' target yet" in out
     assert "no native 'codex' target yet" in out
+
+
+# --- --health --json: machine-readable reports for agent consumption -------
+
+
+def health_json_env(tmp_path: Path, *, clone_version: str, skill_version: str,
+                    remote_head: str | None, pypi: str | None) -> None:
+    make_clone(tmp_path, repo_version=clone_version)
+    write_skill(tmp_path, ".kilo/skills/vibecode", skill_version)
+    stub_bin(tmp_path, "pipx", "echo 'pipx 1.8.0'")
+    stub_polycheck(tmp_path)
+    stub_git(tmp_path, remote_head=remote_head)
+    stub_curl(tmp_path, pypi_version=pypi)
+    for util in ("cat", "awk", "python3"):
+        stub_delegate(tmp_path, util)
+
+
+def test_health_json_emits_pure_machine_readable_report(tmp_path: Path):
+    health_json_env(
+        tmp_path, clone_version="2.17", skill_version="2.17",
+        remote_head="1111111111111111111111111111111111111111",
+        pypi="0.3.22",
+    )
+    result = run_bootstrap(tmp_path, "--health", "--json", hermetic=True,
+                           path=tmp_path / "bin")
+    assert result.returncode == 0, result.stdout + result.stderr
+    # stdout must be PURE json — agents pipe it straight into a parser.
+    data = json.loads(result.stdout)
+    assert data["ok"] is True
+    assert data["issues"] == []
+    states = {p["name"]: p["state"] for p in data["prerequisites"]}
+    assert states["git"] == "ok" and states["pipx"] == "ok"
+    assert data["skill_repo"] == {"state": "sync", "version": "2.17"}
+    assert data["skill_hosts"][0] == {"host": "kilo", "state": "ok",
+                                      "version": "2.17"}
+    assert data["polycheck"] == {"installed": "0.3.22", "latest": "0.3.22",
+                                 "state": "current"}
+    assert data["doctor"]["ready"] == 1
+    assert data["doctor"]["applicable"] == 2
+    assert data["doctor"]["missing_agent"] == ["zizmor"]
+    assert data["doctor"]["missing_human"] == ["coverage"]
+    assert data["verify_tools"] == {"state": "ok"}
+
+
+def test_health_json_reports_stale_host_and_exits_1(tmp_path: Path):
+    health_json_env(
+        tmp_path, clone_version="2.16", skill_version="2.12",
+        remote_head="1111111111111111111111111111111111111111",
+        pypi="0.3.22",
+    )
+    result = run_bootstrap(tmp_path, "--health", "--json", hermetic=True,
+                           path=tmp_path / "bin")
+    assert result.returncode == 1, result.stdout + result.stderr
+    data = json.loads(result.stdout)
+    assert data["ok"] is False
+    assert any("stale" in i["message"] for i in data["issues"])
+    assert data["skill_hosts"][0]["state"] == "stale"
+    assert data["verify_tools"] == {"state": "ok"}
+
+
+def test_health_json_tolerates_offline(tmp_path: Path):
+    health_json_env(
+        tmp_path, clone_version="2.16", skill_version="2.16",
+        remote_head=None, pypi=None,
+    )
+    result = run_bootstrap(tmp_path, "--health", "--json", hermetic=True,
+                           path=tmp_path / "bin")
+    assert result.returncode == 0, result.stdout + result.stderr
+    data = json.loads(result.stdout)
+    assert data["ok"] is True
+    assert data["skill_repo"]["state"] == "offline"
+    assert data["polycheck"]["state"] == "unknown"
+
+
+def test_json_without_health_fails_with_hint(tmp_path: Path):
+    result = run_bootstrap(tmp_path, "--json")
+    assert result.returncode == 1
+    assert "--json requires --health" in result.stderr
+
+
+def test_health_json_works_without_python3(tmp_path: Path):
+    """The JSON report exists exactly for broken machines — it must not
+    itself depend on python3. Prereq gaps stay visible; the PyPI and
+    doctor checks degrade to their unknown/absent states."""
+    write_skill(tmp_path, ".kilo/skills/vibecode", "2.17")
+    stub_bin(tmp_path, "pipx", "echo 'pipx 1.8.0'")
+    stub_polycheck(tmp_path)
+    stub_git(tmp_path, remote_head=None)
+    stub_curl(tmp_path, pypi_version=None)
+    for util in ("cat", "awk"):
+        stub_delegate(tmp_path, util)
+    result = run_bootstrap(tmp_path, "--health", "--json", hermetic=True,
+                           path=tmp_path / "bin")
+    assert result.returncode == 1, result.stdout + result.stderr
+    data = json.loads(result.stdout)
+    assert data["ok"] is False
+    states = {p["name"]: p["state"] for p in data["prerequisites"]}
+    assert states["python3"] == "missing"
+    assert data["polycheck"]["state"] == "unknown"
+    assert "doctor" not in data, "doctor record requires python3 (polycheck's own dep)"
+    assert data["verify_tools"] == {"state": "ok"}

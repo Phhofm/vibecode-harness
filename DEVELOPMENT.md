@@ -56,6 +56,45 @@ The fallback chain is git clone → authenticated `gh repo clone` → clear
 error naming `gh auth login`. CI e2e skips cleanly without a
 `HARNESS_PAT` secret and runs the full bootstrap once the secret exists.
 
+## Current state (2026-11-30, v0.3.1)
+
+Fourth session (agentic improvement batch, user-authorized: "improve
+this whole vibecode stack" for coworker recommendability). Two items
+shipped:
+
+- **`--health --json`** (agent consumption, mirrors polycheck's
+  `doctor --json` philosophy): same six checks, same exit codes; stdout
+  is pure JSON (`ok`, `issues[]`, `prerequisites[]`, `skill_repo`,
+  `skill_hosts[]`, `polycheck{installed,latest,state}`, `doctor`
+  (ready/applicable/missing split by executor — only present when
+  polycheck ran), `verify_tools`). Design discovery: the report exists
+  exactly for broken machines, so the emitter is **pure bash** (jesc/
+  csv_json + parameter-expansion field splitting, no IFS collapsing of
+  empty TSV fields) — verified in a real `bash:3.2` container where the
+  JSON still renders with every prerequisite honestly missing. 17
+  tests (4 new), shellcheck clean.
+- Version bump to v0.3.1. polycheck 0.3.23 released the same session
+  (markdownlint-cli2 + lychee adapters) — the harness consumes it via
+  `--update`/`pipx upgrade`.
+
+| Gate | Command | Result |
+| --- | --- | --- |
+| Tests | `pytest -q tests/` | 17 passed (4 new --health --json) |
+| Shell | `shellcheck -S warning bootstrap.sh` | clean |
+| Portability | `bash:3.2` docker: `--health --json` | valid JSON, honest missing-prereq report |
+
+## Open tasks (2026-11-30, post-session)
+
+- CI: run `--health --json` inside the e2e container after bootstrap
+  and parse it as the release gate (the item below, now mechanical —
+  the JSON contract exists).
+- Windows `bootstrap.ps1` (native) — backlog until someone actually
+  asks for it.
+- npm global-prefix fix (the EACCES remediation polycheck prints) could
+  be applied by the bootstrap automatically — open question whether
+  that crosses the consent line.
+- After the first external user run: log their friction here.
+
 ## Current state (2026-11-30, v0.3.0)
 
 Second live session (Kilo CLI, user-driven): the harness gained the two

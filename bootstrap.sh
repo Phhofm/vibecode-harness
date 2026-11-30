@@ -20,7 +20,7 @@
 #     prompts, no smoke test.
 set -euo pipefail
 
-VERSION="0.3.0"
+VERSION="0.3.1"
 HARNESS_DIR="${HOME}/.vibecode-harness"
 SKILL_REPO="https://github.com/Phhofm/vibecode-skill.git"
 
@@ -28,6 +28,7 @@ DRY=0
 YES=0
 UPDATE=0
 HEALTH=0
+JSON=0
 HOSTS=()
 
 # Agent hosts: name → directory whose existence marks an installation.
@@ -75,12 +76,29 @@ Usage: ./bootstrap.sh [hosts...] [--dir DIR] [--dry-run]
   --health   read-only check: prerequisites, skill clone sync, per-host
              skill versions, polycheck vs PyPI, analyzer readiness, and
              the verifier smoke test; prints the fix command per gap
+  --json     with --health: emit a machine-readable JSON report instead
+             of the human text (same exit codes; stdout is pure JSON)
 EOF
 }
 
-step() { printf '\n== %s\n' "$*"; }
-info() { printf '   %s\n' "$*"; }
-warn() { printf '   [warn] %s\n' "$*"; }
+# In --health --json mode the human output goes silent and every check
+# appends a machine-readable record line instead (tab-separated, one
+# check per line) — the JSON emitter at the end of run_health turns the
+# records into one report.
+step() { if [ "$JSON" = "1" ]; then return 0; fi; printf '\n== %s\n' "$*"; }
+info() { if [ "$JSON" = "1" ]; then return 0; fi; printf '   %s\n' "$*"; }
+warn() { if [ "$JSON" = "1" ]; then return 0; fi; printf '   [warn] %s\n' "$*"; }
+
+record() {
+  # Append one TSV record to HEALTH_RECORDS. Multiple args are joined
+  # with tabs so call sites stay readable.
+  local sep="" f
+  for f in "$@"; do
+    HEALTH_RECORDS="${HEALTH_RECORDS}${sep}${f}"
+    sep=$'\t'
+  done
+  HEALTH_RECORDS="${HEALTH_RECORDS}"$'\n'
+}
 die() { printf '   [error] %s\n' "$*" >&2; exit 1; }
 
 run() {
@@ -98,6 +116,7 @@ parse_args() {
       --yes) YES=1 ;;
       --update) UPDATE=1 ;;
       --health) HEALTH=1 ;;
+      --json) JSON=1 ;;
       --dir) shift; HARNESS_DIR="${1:?--dir needs a value}" ;;
       --version) echo "vibecode-harness $VERSION"; exit 0 ;;
       -h|--help) usage; exit 0 ;;
@@ -360,7 +379,109 @@ EOF
 
 HEALTH_ISSUES=0
 
-hissue() { warn "$*"; HEALTH_ISSUES=$((HEALTH_ISSUES + 1)); }
+hissue() { record issue "$*"; warn "$*"; HEALTH_ISSUES=$((HEALTH_ISSUES + 1)); }
+
+# --- health JSON helpers (pure bash: no python3 dependency) -----------------
+
+jesc() {
+  # JSON string escape for the controlled values we record: backslash
+  # and double quote. ${var//} replacements are bash 3.2-safe.
+  local s="$1"
+  s=${s//\\/\\\\}
+  s=${s//\"/\\\"}
+  printf '%s' "$s"
+}
+
+jnull() {
+  # JSON value: quoted string, or null when empty.
+  if [ -n "$1" ]; then
+    printf '"%s"' "$(jesc "$1")"
+  else
+    printf 'null'
+  fi
+}
+
+csv_json() {
+  # "a,b" -> '"a", "b"'; empty input -> empty output (JSON []).
+  local out="" item rest="$1"
+  if [ -z "$rest" ]; then
+    return 0
+  fi
+  while :; do
+    item=$rest
+    case "$rest" in
+      *,*) item=${rest%%,*}; rest=${rest#*,} ;;
+      *) rest="" ;;
+    esac
+    out="${out}${out:+, }\"$(jesc "$item")\""
+    if [ -z "$rest" ]; then
+      break
+    fi
+  done
+  printf '%s' "$out"
+}
+
+emit_health_json() {
+  # Turn HEALTH_RECORDS (TSV, one check per line) into one JSON object.
+  # Fields are split with parameter expansion, not IFS read: consecutive
+  # tabs must stay EMPTY fields, and IFS whitespace would collapse them.
+  local line kind rest a b c d
+  local prereq="" hosts="" issues="" repo_state="absent" repo_version=""
+  local pc_installed="" pc_latest="" pc_state="missing" doctor=""
+  local verify_state="skipped"
+  while IFS= read -r line; do
+    if [ -z "$line" ]; then continue; fi
+    kind=${line%%$'\t'*}
+    rest=${line#*$'\t'}
+    a=${rest%%$'\t'*}; rest=${rest#*$'\t'}
+    b=${rest%%$'\t'*}; rest=${rest#*$'\t'}
+    c=${rest%%$'\t'*}
+    d=""
+    case "$rest" in
+      *$'\t'*) d=${rest#*$'\t'} ;;
+    esac
+    case "$kind" in
+      prereq)
+        prereq="${prereq}${prereq:+,}{\"name\": \"$(jesc "$a")\", \"state\": \"$(jesc "$b")\"}"
+        ;;
+      issue)
+        issues="${issues}${issues:+,}{\"message\": \"$(jesc "$a")\"}"
+        ;;
+      repo)
+        repo_state=$a; repo_version=$b
+        ;;
+      host)
+        hosts="${hosts}${hosts:+,}{\"host\": \"$(jesc "$a")\", \"state\": \"$(jesc "$b")\", \"version\": \"$(jesc "$c")\"}"
+        ;;
+      polycheck)
+        pc_installed=$a; pc_latest=$b; pc_state=$c
+        ;;
+      doctor)
+        doctor="{\"ready\": ${a:-0}, \"applicable\": ${b:-0}, \"missing_agent\": [$(csv_json "$c")], \"missing_human\": [$(csv_json "$d")]}"
+        ;;
+      verify)
+        verify_state=$a
+        ;;
+    esac
+  done <<EOF_HEALTH_RECORDS
+$HEALTH_RECORDS
+EOF_HEALTH_RECORDS
+
+  local ok="true"
+  if [ -n "$issues" ]; then ok="false"; fi
+  local out
+  out="{\"tool\": \"vibecode-harness\", \"version\": \"$(jesc "$VERSION")\", \"ok\": $ok"
+  out="$out, \"issues\": [$issues]"
+  out="$out, \"prerequisites\": [$prereq]"
+  out="$out, \"skill_repo\": {\"state\": \"$(jesc "$repo_state")\", \"version\": $(jnull "$repo_version")}"
+  out="$out, \"skill_hosts\": [$hosts]"
+  out="$out, \"polycheck\": {\"installed\": $(jnull "$pc_installed"), \"latest\": $(jnull "$pc_latest"), \"state\": \"$(jesc "$pc_state")\"}"
+  if [ -n "$doctor" ]; then
+    out="$out, \"doctor\": $doctor"
+  fi
+  out="$out, \"verify_tools\": {\"state\": \"$(jesc "$verify_state")\"}"
+  printf '%s\n' "$out}"
+}
 
 pypi_latest_version() {
   # Prints the latest PyPI version of polycheck, or nothing when offline.
@@ -396,26 +517,33 @@ run_health() {
   # Read-only: reports what is installed/missing/current and prints the
   # exact fix command for every gap. Never installs anything - fixes
   # stay explicit (--update, pipx, polycheck install).
-  local installed latest state doc head remote repo_version="" found_any=0 h iv t
+  local installed latest state doc head remote repo_version="" doctor_line="" found_any=0 h iv t
   HEALTH_ISSUES=0
+  HEALTH_RECORDS=""
 
   step "1/6 Prerequisites"
   for t in git python3 pipx; do
     if command -v "$t" >/dev/null 2>&1; then
       info "ok: $t"
+      record prereq "$t" ok
     else
+      record prereq "$t" missing
       hissue "missing: $t - install via your package manager, then re-run bootstrap"
     fi
   done
   if command -v docker >/dev/null 2>&1; then
     info "ok: docker (SonarQube via sonarless can run)"
+    record prereq docker optional_ok
   else
     info "optional: docker not installed - SonarQube deep scans unavailable; everything else works"
+    record prereq docker optional_missing
   fi
   if command -v sonarless >/dev/null 2>&1 || [ -x "${HOME}/.sonarless/sonarless" ]; then
     info "ok: sonarless"
+    record prereq sonarless optional_ok
   else
     info "optional: sonarless not installed - see DOCS.md to add SonarQube to deep scans"
+    record prereq sonarless optional_missing
   fi
 
   step "2/6 Skill repo clone ($HARNESS_DIR/vibecode-skill)"
@@ -426,14 +554,18 @@ run_health() {
     if [ -n "$head" ] && [ -n "$remote" ]; then
       if [ "$head" = "$remote" ]; then
         info "ok: repo at v${repo_version:-?} (in sync with remote)"
+        record repo sync "$repo_version"
       else
         warn "repo is behind the remote - run ./bootstrap.sh --update to pull"
+        record repo behind "$repo_version"
       fi
     else
       info "repo found at v${repo_version:-?}; could not reach the remote (offline?)"
+      record repo offline "$repo_version"
     fi
   else
     info "no local clone - installed copies are checked directly below; ./bootstrap.sh --update fetches it"
+    record repo absent ""
   fi
 
   step "3/6 Skill installs per host"
@@ -444,11 +576,14 @@ run_health() {
     if [ -n "$repo_version" ]; then
       if [ "$iv" = "$repo_version" ]; then
         info "ok: $h v$iv"
+        record host "$h" ok "$iv"
       else
+        record host "$h" stale "$iv"
         hissue "stale: $h installed v$iv, repo v$repo_version - run ./bootstrap.sh --update"
       fi
     else
       info "$h: installed v$iv (fetch the repo to compare against the latest release)"
+      record host "$h" nocompare "$iv"
     fi
   done
   if [ "$found_any" = "0" ]; then
@@ -463,15 +598,19 @@ run_health() {
     case "$state" in
       current)
         info "ok: polycheck $installed (latest release)"
+        record polycheck "$installed" "$latest" current
         ;;
       outdated)
+        record polycheck "$installed" "$latest" outdated
         hissue "polycheck $installed is outdated, latest is $latest - run: pipx upgrade polycheck"
         ;;
       *)
         info "polycheck $installed; could not reach PyPI (offline?) to compare"
+        record polycheck "$installed" "$latest" unknown
         ;;
     esac
   else
+    record polycheck "" "" missing
     hissue "polycheck not found - run: pipx install polycheck"
   fi
 
@@ -479,7 +618,19 @@ run_health() {
   if command -v polycheck >/dev/null 2>&1; then
     doc=$(polycheck doctor --json "$PWD" 2>/dev/null) || doc=""
     if [ -n "$doc" ]; then
-      printf '%s' "$doc" | python3 -c 'import json,sys
+      if [ "$JSON" = "1" ]; then
+        # JSON mode: one TSV record instead of human text — captured
+        # into a variable because a subshell cannot append to ours.
+        doctor_line=$(printf '%s' "$doc" | python3 -c 'import json,sys
+try:
+    plan = json.load(sys.stdin)["profile_plan"]["default"]
+    agent = ",".join(m["name"] for m in plan["missing"] if m.get("executor") == "agent")
+    human = ",".join(m["name"] for m in plan["missing"] if m.get("executor") != "agent")
+    print("doctor\t%s\t%s\t%s\t%s" % (plan["ready"], plan["applicable"], agent, human))
+except Exception:
+    pass') || doctor_line=""
+      else
+        printf '%s' "$doc" | python3 -c 'import json,sys
 try:
     plan = json.load(sys.stdin)["profile_plan"]["default"]
     print("   ready: %s/%s bundled analyzers" % (plan["ready"], plan["applicable"]))
@@ -492,6 +643,8 @@ try:
         print("   fix (manual): %s - see the hint in polycheck doctor" % name)
 except Exception:
     pass' || :
+      fi
+      if [ -n "$doctor_line" ]; then record "$doctor_line"; fi
     fi
   else
     info "skipped - polycheck missing (see step 4)"
@@ -501,13 +654,28 @@ except Exception:
   if command -v polycheck >/dev/null 2>&1; then
     if [ "$DRY" = "1" ]; then
       info "[dry-run] polycheck verify-tools"
+      record verify skipped
     elif polycheck verify-tools >/dev/null 2>&1; then
       info "ok: every installed verifier detects its seeded defects"
+      record verify ok
     else
+      record verify failed
       hissue "polycheck verify-tools failed - run it directly to see the failing table"
     fi
   else
     info "skipped - polycheck missing (see step 4)"
+    record verify skipped
+  fi
+
+  if [ "$JSON" = "1" ]; then
+    # Machine-readable report emitted in pure bash — the report exists
+    # exactly for broken machines, so it must not depend on python3
+    # (which is itself one of the checked prerequisites).
+    emit_health_json
+    if [ "$HEALTH_ISSUES" -gt 0 ]; then
+      exit 1
+    fi
+    return 0
   fi
 
   step "Health summary"
@@ -545,6 +713,9 @@ EOF
 
 main() {
   parse_args "$@"
+  if [ "$JSON" = "1" ] && [ "$HEALTH" = "0" ]; then
+    die "--json requires --health"
+  fi
   if [ "$DRY" = "1" ]; then
     info "dry run - no changes will be made"
   fi
