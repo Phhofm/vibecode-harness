@@ -76,18 +76,23 @@ shipped:
 - Version bump to v0.3.1. polycheck 0.3.23 released the same session
   (markdownlint-cli2 + lychee adapters) — the harness consumes it via
   `--update`/`pipx upgrade`.
+- **CI release gate**: the e2e-container fresh-machine simulation now
+  ends with `./bootstrap.sh --health --json` parsed by the new
+  `scripts/health_gate.py` — `ok: true` or the job fails. Verified
+  locally in the real ubuntu:24.04 container before push
+  (HEALTH-JSON-GATE-PASSED + HARNESS-CONTAINER-TEST-PASSED); `curl`
+  joined the container deps so the PyPI comparison inside the gate is
+  real.
 
 | Gate | Command | Result |
 | --- | --- | --- |
 | Tests | `pytest -q tests/` | 17 passed (4 new --health --json) |
 | Shell | `shellcheck -S warning bootstrap.sh` | clean |
 | Portability | `bash:3.2` docker: `--health --json` | valid JSON, honest missing-prereq report |
+| E2E | local ubuntu:24.04 container, full bootstrap + health gate | both gate markers passed |
 
 ## Open tasks (2026-11-30, post-session)
 
-- CI: run `--health --json` inside the e2e container after bootstrap
-  and parse it as the release gate (the item below, now mechanical —
-  the JSON contract exists).
 - Windows `bootstrap.ps1` (native) — backlog until someone actually
   asks for it.
 - npm global-prefix fix (the EACCES remediation polycheck prints) could

@@ -55,12 +55,15 @@ jobs:
           docker run --rm -v "$PWD":/harness -w /harness ubuntu:24.04 bash -c '
             set -e
             apt-get update -qq >/dev/null 2>&1
-            DEBIAN_FRONTEND=noninteractive apt-get install -y -qq git python3 pipx >/dev/null 2>&1
+            DEBIAN_FRONTEND=noninteractive apt-get install -y -qq git python3 pipx curl >/dev/null 2>&1
             ./bootstrap.sh kilo --yes
             test -f "$HOME/.kilo/skills/vibecode/SKILL.md"
             grep -q "vibecode skill: v" "$HOME/.kilo/AGENTS.md"
             export PATH="$HOME/.local/bin:$PATH"
             polycheck --version
             polycheck run "$PWD" --profile pr 2>/dev/null | grep -q "findings after filtering"
+            ./bootstrap.sh --health --json > health-report.json
+            ./bootstrap.sh --health --json > health-report.json
+            python3 scripts/health_gate.py health-report.json
             echo HARNESS-CONTAINER-TEST-PASSED
           '
