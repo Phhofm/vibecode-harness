@@ -63,7 +63,7 @@ jobs:
             polycheck --version
             polycheck run "$PWD" --profile pr 2>/dev/null | grep -q "findings after filtering"
             ./bootstrap.sh --health --json > health-report.json
-            ./bootstrap.sh --health --json > health-report.json
-            python3 scripts/health_gate.py health-report.json
+            ./bootstrap.sh --health --json > /tmp/health-report.json
+            python3 scripts/health_gate.py /tmp/health-report.json
             echo HARNESS-CONTAINER-TEST-PASSED
           '
