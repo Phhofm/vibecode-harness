@@ -112,3 +112,22 @@ def test_help_exits_zero_and_lists_hosts(tmp_path: Path):
     for host in ("kilo", "claude", "opencode", "pi", "codex"):
         assert host in out
     assert "--dry-run" in out
+
+
+def test_version_exits_zero_and_prints_version(tmp_path: Path):
+    result = run_bootstrap(tmp_path, "--version")
+    assert result.returncode == 0
+    assert result.stdout.strip().startswith("vibecode-harness ")
+
+
+def test_pi_and_codex_skip_unsupported_polycheck_init(tmp_path: Path):
+    bin_dir = stub_bin(tmp_path, "pipx", "echo 'pipx 1.8.0'")
+    result = run_bootstrap(tmp_path, "pi", "codex", "--dry-run", path=bin_dir)
+    assert result.returncode == 0, result.stdout + result.stderr
+    out = result.stdout + result.stderr
+    assert "install.sh pi" in out
+    assert "install.sh codex" in out
+    assert "polycheck init --host pi" not in out
+    assert "polycheck init --host codex" not in out
+    assert "no native 'pi' target yet" in out
+    assert "no native 'codex' target yet" in out

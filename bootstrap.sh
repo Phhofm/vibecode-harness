@@ -71,6 +71,7 @@ parse_args() {
       --dry-run) DRY=1 ;;
       --yes) YES=1 ;;
       --dir) shift; HARNESS_DIR="${1:?--dir needs a value}" ;;
+      --version) echo "vibecode-harness $VERSION"; exit 0 ;;
       -h|--help) usage; exit 0 ;;
       *)
         case " ${ALL_HOSTS[*]} " in
@@ -197,7 +198,14 @@ resolve_hosts() {
 
   for h in "${HOSTS[@]}"; do
     run "$HARNESS_DIR/vibecode-skill/install.sh" "$h"
-    run polycheck init --host "$h" --scope global --yes
+    case "$h" in
+      kilo|claude|opencode)
+        run polycheck init --host "$h" --scope global --yes
+        ;;
+      *)
+        info "$h: vibecode skill wired; polycheck init has no native '$h' target yet (use polycheck CLI or generic MCP config)"
+        ;;
+    esac
   done
 }
 

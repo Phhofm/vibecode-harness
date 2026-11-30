@@ -1,116 +1,73 @@
 # vibecode-harness
 
-Two good tools that need four manual setup steps to work together are
-tools most people never combine — the setup friction wins. This repo is
-the missing one command: it wires Philip Hofmann's coding harness onto
-a machine in one reviewable step, and proves the verifiers actually
-work before you ever point them at real code.
+One-command setup that turns any machine with an AI coding agent into a verified, disciplined engineering harness.
 
-One command that turns any machine with a coding agent into that
-harness:
+## Why
 
-- **vibecode skill** — the operating rulebook every coding task follows
-  (understand before coding, TDD, simplicity ladder, security checklist,
-  verification before completion) plus the repo onboarding flow that
-  analyzes structure, test tiers, and docs, then proposes improvements
-  — never silently fixing anything.
-- **polycheck** — a static-analysis verifier fleet (ruff, mypy, semgrep,
-  gitleaks, vulture, deptry, pip-audit, shellcheck, SonarQube via
-  sonarless, …) with an MCP server, honest coverage reporting, and a
-  triage/suppress/baseline loop.
+Two good tools that take four manual setup steps to combine are tools most people never wire together. Even when they do, silently broken linters give false confidence and unguided agents erode codebases turn by turn.
 
-## One command
+`vibecode-harness` removes the setup friction and proves your verifiers actually detect defects before pointing them at real code.
+
+## How It Works
+
+```text
+  bootstrap.sh ──▶ clone vibecode-skill + pipx install polycheck
+                        │
+                        ▼
+             wire agent + verify-tools (seeded-defect smoke test)
+                        │
+                        ▼
+          "onboard this repo" ──▶ deep scan / triage  (or brainstorm if empty)
+```
+
+`bootstrap.sh` chains two standalone tools in one reviewable pass, without ever piping remote scripts into a shell:
+
+1. **Clones `vibecode-skill`** (with `gh` fallback if private) and wires it into your agent's skills + session instructions (`AGENTS.md` / `CLAUDE.md`) so it loads first thing in every new chat.
+2. **Installs `polycheck`** via `pipx` and runs `polycheck init` for supported hosts (Kilo Code, Claude Code, OpenCode) plus `polycheck doctor` to plan missing analyzers.
+3. **Smoke-tests the fleet** with `polycheck verify-tools` against seeded defects so broken analyzers fail immediately instead of hiding in your repo.
+4. **Starts onboarding** — deep scan + triage on an existing repo, or a goal-first brainstorm in an empty workspace.
+
+## What It Is / Best Used For
+
+- **[vibecode-skill](https://github.com/Phhofm/vibecode-skill)** — the operating rulebook (understand before coding, TDD, simplicity ladder, security checklist, verification before completion, and the **Phips** companion).
+- **[polycheck](https://github.com/Phhofm/polycheck)** — a 22-analyzer static-analysis pipeline + MCP server with anti-AI-slop metrics, honest coverage reporting, and a triage/baseline loop.
+
+**Who it is for:** Developers and teams using **Kilo Code, Claude Code, OpenCode, pi, Codex CLI, or Antigravity** who want a repeatable, single-install coding harness across machines.
+
+## Quickstart
+
+### Install with an AI Agent (Recommended)
+
+Paste this prompt into your coding agent (Claude Code, OpenCode, Kilo Code, pi, Codex, Antigravity, etc.):
+
+```text
+Inspect https://github.com/Phhofm/vibecode-harness (read README.md and DOCS.md first).
+
+1. Check my machine's prerequisites (`git`, `python3`, `pipx`, `docker`, `sonarless`, and existing agent directories).
+2. Explain what is missing — specifically note why Docker matters for polycheck (it enables SonarQube's 30+ language deep analysis via sonarless) and separate what you can install with my approval from commands I must run myself (Docker, sonarless, system packages).
+3. Summarize every file and system change you plan to make, and wait for my confirmation before running anything.
+4. Once I confirm, clone and run `./bootstrap.sh`, verify readiness with `polycheck doctor --json` and `polycheck verify-tools`, and start onboarding:
+   - If we are in a codebase, offer to run the polycheck deep scan + structure/test/docs analysis and walk me through the triage plan (never fixing anything silently).
+   - If this is an empty folder, tell me no codebase was detected and ask whether I want to brainstorm a new idea to build or point you to an existing repo elsewhere.
+```
+
+### Manual Quickstart
 
 ```bash
 git clone https://github.com/Phhofm/vibecode-harness
 cd vibecode-harness
-./bootstrap.sh
+./bootstrap.sh --dry-run   # preview every step first
+./bootstrap.sh             # detect agents, install, wire, and verify
 ```
 
-The bootstrap detects which agent directories exist (Kilo, Claude Code,
-OpenCode, pi, Codex), clones the (public) vibecode skill into
-`~/.vibecode-harness/` and installs polycheck from PyPI via pipx, wires the skill into
-your agent's chat (stamped instruction block), runs `polycheck init`,
-then smoke-tests the verifier fleet with `polycheck verify-tools` —
-seeded defects, so a silently broken analyzer fails here instead of in
-your code.
+Then open your coding agent in any project and say: **`onboard this repo`**.
 
-Then, in any project, say: **"onboard this repo"** — the skill runs the
-polycheck deep scan, analyzes structure / tests / docs, and proposes an
-improvement plan. Nothing is fixed without your approval.
+## Foundations & References
 
-## What bootstrap.sh installs — and what it refuses to
+- **SlopCodeBench** ([arXiv:2603.24755](https://arxiv.org/abs/2603.24755)) — empirical evidence that agents erode codebases even when tests stay green.
+- **No AI Slop Manifesto** ([slopmanifesto.com](https://www.slopmanifesto.com/)) — let deterministic linters and type-checkers catch everything they can.
+- **Standalone tools:** [vibecode-skill](https://github.com/Phhofm/vibecode-skill) · [polycheck](https://github.com/Phhofm/polycheck).
 
-Installed directly (package managers, reviewable): polycheck via pipx,
-both repos via git clone.
+## Documentation
 
-Never installed by the script (printed instead, you run them):
-
-- **Docker** — system-level install, OS-specific.
-- **sonarless** (SonarQube runner) — `curl | bash` is remote code
-  execution; the command is shown, you pull the trigger.
-- **shellcheck / hadolint / actionlint** — apt/brew one-liners shown.
-
-Missing pieces are never silent: `polycheck doctor` reports the
-per-profile plan with agent-executable vs human-executable steps, and
-your agent re-verifies readiness before any scan.
-
-## Windows
-
-v1 targets Linux and macOS. On Windows, run `bootstrap.sh` from Git Bash
-or WSL (pipx, Docker Desktop, and shellcheck via scoop/choco all work).
-The polycheck verifier flags already handle Windows console behavior.
-
-## Tested on
-
-**Tested with Kilo Code VS Code Extension using GLM 5.3 Flash on Ubuntu Budgie.**
-
-## Verify before trusting
-
-```bash
-./bootstrap.sh --dry-run          # prints every step, changes nothing
-polycheck verify-tools            # seeded-defect smoke test for the fleet
-polycheck doctor --json <repo>    # per-profile readiness + setup plan
-```
-
-CI runs the real bootstrap in an ubuntu container on every push: clone →
-install → wire → verify-tools.
-
-## For LLM agents: setting this up on the user's behalf
-
-If a user asks their coding agent to "install and set up
-https://github.com/Phhofm/vibecode-harness", follow this sequence:
-
-1. Clone the repo (`git clone https://github.com/Phhofm/vibecode-harness`),
-   **read `bootstrap.sh` before running it** — it is short and
-   reviewable on purpose.
-2. Run `./bootstrap.sh --dry-run` first, show the user the plan.
-3. Run `./bootstrap.sh <hosts...>` for the agent(s) the user actually
-   uses. It clones the vibecode skill, pipx-installs polycheck, wires
-   both, and smoke-tests the verifier fleet.
-4. Run `polycheck doctor --json` and relay the per-profile plan: any
-   `agent`-executor installs (pipx/npm) run after the user's explicit
-   yes; `human` steps (Docker, sonarless, shellcheck) are shown
-   verbatim and run by the user.
-5. Then propose the onboarding: say — *Phips: I'd like to analyze your
-   codebase. Are we currently inside the project you want to improve?
-   If yes, point me at the folder (or confirm we're in it) and I'll
-   install what's missing, run the full deep analysis, and come back
-   with improvement recommendations — especially bugs commonly
-   introduced by LLM coding models. If this is a new project with no
-   code yet, tell me your idea: the goal first, then the why, and
-   we'll shape it together before any code exists.*
-
-Steps 1-4 are mechanics; step 5 is the vibecode skill's onboarding flow
-(§9): polycheck deep scan, structure/test/docs analysis, ist/soll, and
-a triage menu — nothing is fixed without the user's choice.
-
-## Repo layout
-
-- `bootstrap.sh` — the orchestrator (bash 3.2-compatible, dry-run mode)
-- `tests/` — dry-run sequencing tests (no network)
-- `.github/workflows/ci.yml` — shellcheck + tests + real end-to-end bootstrap
-
-Made by Philip Hofmann. Pairs with
-[vibecode-skill](https://github.com/Phhofm/vibecode-skill) and
-[polycheck](https://github.com/Phhofm/polycheck).
+See **[DOCS.md](DOCS.md)** for full `bootstrap.sh` flags, exact per-host file paths, Docker/`sonarless` setup, Windows (WSL/Git Bash) instructions, security boundaries, and troubleshooting.
