@@ -55,3 +55,49 @@ from the installed binary, so the polycheck clone was never needed).
 The fallback chain is git clone → authenticated `gh repo clone` → clear
 error naming `gh auth login`. CI e2e skips cleanly without a
 `HARNESS_PAT` secret and runs the full bootstrap once the secret exists.
+
+## Current state (2026-11-30, v0.3.0)
+
+Second live session (Kilo CLI, user-driven): the harness gained the two
+lifecycle commands it was missing, and the consent policy got sharper.
+
+- **`--update` (4 steps):** pull/re-clone the skill repo, `pipx upgrade
+  polycheck`, re-sync `install.sh` into every host that already has the
+  skill (detected by installed skill dir, not bare agent dir), end with
+  the installer's `--check` report. Skips init/analyzers/smoke-test —
+  those are install-time steps.
+- **`--health` (6 steps, read-only):** prerequisites, skill-clone sync
+  vs remote, per-host installed skill version vs repo version, polycheck
+  vs PyPI latest, `polycheck doctor` readiness with per-gap fix
+  commands, `polycheck verify-tools` smoke test. Never installs; prints
+  the exact fix command per gap; exit 1 when something needs attention.
+- **Consent-policy wording aligned with vibecode v2.17:** package
+  installs are agent-runnable on the user's approval (sudo prompt is
+  the consent gate); remote install scripts (`sonarless`) stay
+  print-only — the one class no agent pipes.
+- **Live finding:** installed skill was stale (2.12 vs repo 2.16) on
+  all four hosts and `~/.vibecode-harness` didn't exist — both fixed in
+  session; `--health` now reports all-green on this machine.
+- **Local env note:** a broken user-site `langsmith` (missing
+  `requests-toolbelt`) crashed every pytest run at collection; fixed by
+  installing the declared dep user-level. Unrelated to this repo, but
+  the repair loop is now codified in the skill (v2.17 §6).
+
+| Gate | Command | Result |
+| --- | --- | --- |
+| Tests | `pytest -q tests/` | 12 passed (3 new --update, 3 new --health) |
+| Shell | `shellcheck bootstrap.sh` | clean (incl. pre-existing SC2086 note now directive'd) |
+| E2E | real `--update` + real `--health` on this machine | all green, exit 0 |
+
+## Open tasks
+
+- Windows `bootstrap.ps1` (native) — backlog until someone actually
+  asks for it.
+- npm global-prefix fix (the EACCES remediation polycheck prints) could
+  be applied by the bootstrap automatically — open question whether
+  that crosses the consent line.
+- After the first external user run: log their friction here.
+- `--health --json` output for agent consumption (mirrors polycheck's
+  doctor --json philosophy) — proposed 2026-11-30, not started.
+- CI: run `--health` inside the e2e container after bootstrap
+  (dogfood the health check as a release gate).

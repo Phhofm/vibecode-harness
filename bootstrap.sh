@@ -14,14 +14,20 @@
 # Usage:
 #   ./bootstrap.sh [hosts...] [--dir DIR] [--dry-run]
 #   hosts: kilo claude opencode pi codex (default: auto-detect, else prompt)
+#   ./bootstrap.sh --update [hosts...] [--dir DIR] [--dry-run]
+#     update only: refresh the skill repo, upgrade polycheck, re-sync the
+#     skill into the agents that already have it. No init, no analyzer
+#     prompts, no smoke test.
 set -euo pipefail
 
-VERSION="0.1.0"
+VERSION="0.3.0"
 HARNESS_DIR="${HOME}/.vibecode-harness"
 SKILL_REPO="https://github.com/Phhofm/vibecode-skill.git"
 
 DRY=0
 YES=0
+UPDATE=0
+HEALTH=0
 HOSTS=()
 
 # Agent hosts: name → directory whose existence marks an installation.
@@ -37,6 +43,19 @@ host_root() {
     codex) echo "$HOME/.codex" ;;
   esac
 }
+
+# Where each host's installed vibecode skill lives (mirrors install.sh's
+# target_info). Update mode detects by this, not host_root: an agent dir
+# alone does not mean the skill was ever wired there.
+skill_dir() {
+  case "$1" in
+    kilo) echo "$HOME/.kilo/skills/vibecode" ;;
+    claude) echo "$HOME/.claude/skills/vibecode" ;;
+    opencode) echo "$HOME/.config/opencode/skills/vibecode" ;;
+    pi) echo "$HOME/.pi/agent/skills/vibecode" ;;
+    codex) echo "$HOME/.agents/skills/vibecode" ;;
+  esac
+}
 ALL_HOSTS=(kilo claude opencode pi codex)
 
 usage() {
@@ -44,11 +63,18 @@ usage() {
 vibecode-harness bootstrap v$VERSION
 
 Usage: ./bootstrap.sh [hosts...] [--dir DIR] [--dry-run]
+       ./bootstrap.sh --update [hosts...] [--dir DIR] [--dry-run]
+       ./bootstrap.sh --health [--dir DIR]
 
   hosts      any of: ${ALL_HOSTS[*]} (default: auto-detect existing agent dirs)
   --dir DIR  where the repos are cloned (default: $HARNESS_DIR)
   --dry-run  print every step without executing anything
   --yes      answer yes to the agent-installable analyzer install
+  --update   refresh only: skill repo + install.sh + polycheck upgrade;
+             skips init, analyzer installs, and the smoke test
+  --health   read-only check: prerequisites, skill clone sync, per-host
+             skill versions, polycheck vs PyPI, analyzer readiness, and
+             the verifier smoke test; prints the fix command per gap
 EOF
 }
 
@@ -70,6 +96,8 @@ parse_args() {
     case "$1" in
       --dry-run) DRY=1 ;;
       --yes) YES=1 ;;
+      --update) UPDATE=1 ;;
+      --health) HEALTH=1 ;;
       --dir) shift; HARNESS_DIR="${1:?--dir needs a value}" ;;
       --version) echo "vibecode-harness $VERSION"; exit 0 ;;
       -h|--help) usage; exit 0 ;;
@@ -87,7 +115,7 @@ parse_args() {
 # --- prerequisites ---------------------------------------------------------
 
 require_pipx() {
-  step "1/7 Prerequisites"
+  step "$1"
   have() { command -v "$1" >/dev/null 2>&1; }
 
   have git || die "git is required - install it via your package manager, then re-run"
@@ -114,14 +142,14 @@ EOF
   if have docker; then
     info "docker: present (SonarQube via sonarless can run)"
   else
-    warn "docker not found - SonarQube (sonarless) stays unavailable until you install Docker; everything else works"
+    warn "docker not found - SonarQube (sonarless) stays unavailable until Docker is installed; your coding agent can run the system install with your approval (sudo asks for the password); everything else works"
   fi
 
   if command -v sonarless >/dev/null 2>&1 \
     || [ -x "${HOME}/.sonarless/sonarless" ]; then
     info "sonarless: found"
   else
-    warn "sonarless not found - to add SonarQube to deep scans, run this yourself and re-run bootstrap:"
+    warn "sonarless not found - to add SonarQube to deep scans, install it and re-run bootstrap. The install script below is a remote pipe and is never run by an agent - run it yourself:"
     warn "  curl -sSL https://raw.githubusercontent.com/gitricko/sonarless/main/install.sh | bash"
   fi
 }
@@ -129,7 +157,7 @@ EOF
 # --- repos -----------------------------------------------------------------
 
 fetch_repos() {
-  step "2/7 Fetching the vibecode skill into $HARNESS_DIR"
+  step "$1"
   # polycheck itself installs from public PyPI (step 3) — no clone needed;
   # `polycheck init` comes from the installed binary.
   run mkdir -p "$HARNESS_DIR"
@@ -151,7 +179,7 @@ fetch_repos() {
 # --- polycheck -------------------------------------------------------------
 
 install_polycheck() {
-  step "3/7 Installing polycheck (pipx)"
+  step "$1"
   # No version math here: `pipx upgrade` is idempotent and skips the
   # GNU-sort -V dependency (BSD sort on macOS lacks it).
   if command -v polycheck >/dev/null 2>&1; then
@@ -172,7 +200,7 @@ install_polycheck() {
 # --- hosts -----------------------------------------------------------------
 
 resolve_hosts() {
-  step "4/7 Wiring the skill + polycheck into your coding agent(s)"
+  step "$1"
   if [ "${#HOSTS[@]}" -eq 0 ]; then
     for h in "${ALL_HOSTS[@]}"; do
       # if-form, not `&&`: a failing test as the loop body's last
@@ -212,7 +240,7 @@ resolve_hosts() {
 # --- smoke test ------------------------------------------------------------
 
 install_analyzers() {
-  step "5/7 Installing the agent-installable analyzers"
+  step "$1"
   if [ "$DRY" = "1" ]; then
     info "[dry-run] polycheck install (agent-executable analyzers, per the doctor plan)"
     return
@@ -236,6 +264,7 @@ except Exception:
     return
   fi
   local count
+  # shellcheck disable=SC2086 # deliberate word split: one tool per line
   count=$(printf '%s\n' $plan | wc -l)
   if [ "$YES" = "1" ]; then
     info "--yes: installing $count analyzers ($plan)"
@@ -262,7 +291,7 @@ except Exception:
 }
 
 verify_stack() {
-  step "6/7 Smoke test: do the verifiers actually work?"
+  step "$1"
   # verify-tools runs each installed analyzer against a repo with seeded
   # defects - a verifier that silently broke fails here, not in your code.
   # A verifier's own verify-error is REPORTED (the table names it), it
@@ -271,10 +300,229 @@ verify_stack() {
   run polycheck verify-tools || warn "some verifiers failed verification - see the table above; re-run ./bootstrap.sh after fixing"
 }
 
+# --- update ----------------------------------------------------------------
+
+update_hosts() {
+  step "$1"
+  # Update targets hosts where the skill is already installed — an agent
+  # dir without the skill means the full bootstrap never ran there.
+  if [ "${#HOSTS[@]}" -eq 0 ]; then
+    for h in "${ALL_HOSTS[@]}"; do
+      if [ -d "$(skill_dir "$h")" ]; then
+        HOSTS+=("$h")
+      fi
+    done
+  fi
+  if [ "${#HOSTS[@]}" -eq 0 ]; then
+    if [ ! -t 0 ]; then
+      die "no installed vibecode skill found and no hosts given - pass one or more of: ${ALL_HOSTS[*]}, or run the full bootstrap to install"
+    fi
+    info "no installed vibecode skill detected - pick what to update:"
+    select pick in "${ALL_HOSTS[@]}" "done"; do
+      [ -z "$pick" ] && continue
+      [ "$pick" = "done" ] && break
+      case " ${HOSTS[*]-} " in *" $pick "*) ;; *) HOSTS+=("$pick") ;; esac
+    done
+    [ "${#HOSTS[@]}" -gt 0 ] || die "no host selected"
+  fi
+  info "updating skill on: ${HOSTS[*]}"
+  for h in "${HOSTS[@]}"; do
+    # install.sh is idempotent: it installs where missing, re-syncs
+    # where stale, and rewrites the AGENTS.md version block either way.
+    run "$HARNESS_DIR/vibecode-skill/install.sh" "$h"
+  done
+  # The installer's own report is the verification: per-host version +
+  # instruction block, exit 1 when something is stale or missing.
+  if [ "$DRY" = "1" ]; then
+    info "[dry-run] install.sh --check"
+  else
+    "$HARNESS_DIR/vibecode-skill/install.sh" --check \
+      || warn "check reported a stale or missing host above - re-run ./bootstrap.sh --update"
+  fi
+}
+
+update_done() {
+  step "$1"
+  local v
+  v=$(awk '/^version:/ {print $2; exit}' "$HARNESS_DIR/vibecode-skill/vibecode/SKILL.md" 2>/dev/null) || v=""
+  cat <<EOF
+
+   Updated:
+   - vibecode skill: v${v:-unknown} (per-host status in the check table above)
+   - polycheck: $(polycheck --version 2>/dev/null | head -1 || echo 'not on PATH yet')
+
+   Re-run ./bootstrap.sh --update any time.
+   For a full readiness re-check (init, analyzers, smoke test): ./bootstrap.sh
+EOF
+}
+
+# --- health ----------------------------------------------------------------
+
+HEALTH_ISSUES=0
+
+hissue() { warn "$*"; HEALTH_ISSUES=$((HEALTH_ISSUES + 1)); }
+
+pypi_latest_version() {
+  # Prints the latest PyPI version of polycheck, or nothing when offline.
+  curl -s --max-time 10 "https://pypi.org/pypi/polycheck/json" 2>/dev/null \
+    | python3 -c 'import json,sys
+try:
+    print(json.load(sys.stdin)["info"]["version"])
+except Exception:
+    pass' 2>/dev/null || :
+}
+
+version_state() {  # <installed> <latest> -> current | outdated | unknown
+  python3 -c 'import sys
+def t(s):
+    try:
+        return tuple(int(x) for x in s.split("."))
+    except ValueError:
+        return None
+i, l = t(sys.argv[1]), t(sys.argv[2])
+if i is None or l is None:
+    print("unknown")
+else:
+    print("current" if i >= l else "outdated")' "$1" "$2" || echo unknown
+}
+
+skill_version_of() {  # <SKILL.md path> -> version string ("" when absent)
+  local v
+  v=$(awk '/^version:/ {print $2; exit}' "$1" 2>/dev/null) || v=""
+  echo "$v"
+}
+
+run_health() {
+  # Read-only: reports what is installed/missing/current and prints the
+  # exact fix command for every gap. Never installs anything - fixes
+  # stay explicit (--update, pipx, polycheck install).
+  local installed latest state doc head remote repo_version="" found_any=0 h iv t
+  HEALTH_ISSUES=0
+
+  step "1/6 Prerequisites"
+  for t in git python3 pipx; do
+    if command -v "$t" >/dev/null 2>&1; then
+      info "ok: $t"
+    else
+      hissue "missing: $t - install via your package manager, then re-run bootstrap"
+    fi
+  done
+  if command -v docker >/dev/null 2>&1; then
+    info "ok: docker (SonarQube via sonarless can run)"
+  else
+    info "optional: docker not installed - SonarQube deep scans unavailable; everything else works"
+  fi
+  if command -v sonarless >/dev/null 2>&1 || [ -x "${HOME}/.sonarless/sonarless" ]; then
+    info "ok: sonarless"
+  else
+    info "optional: sonarless not installed - see DOCS.md to add SonarQube to deep scans"
+  fi
+
+  step "2/6 Skill repo clone ($HARNESS_DIR/vibecode-skill)"
+  if [ -d "$HARNESS_DIR/vibecode-skill/.git" ]; then
+    head=$(git -C "$HARNESS_DIR/vibecode-skill" rev-parse HEAD 2>/dev/null) || head=""
+    remote=$(git -C "$HARNESS_DIR/vibecode-skill" ls-remote origin HEAD 2>/dev/null | awk 'NR==1 {print $1}') || remote=""
+    repo_version=$(skill_version_of "$HARNESS_DIR/vibecode-skill/vibecode/SKILL.md")
+    if [ -n "$head" ] && [ -n "$remote" ]; then
+      if [ "$head" = "$remote" ]; then
+        info "ok: repo at v${repo_version:-?} (in sync with remote)"
+      else
+        warn "repo is behind the remote - run ./bootstrap.sh --update to pull"
+      fi
+    else
+      info "repo found at v${repo_version:-?}; could not reach the remote (offline?)"
+    fi
+  else
+    info "no local clone - installed copies are checked directly below; ./bootstrap.sh --update fetches it"
+  fi
+
+  step "3/6 Skill installs per host"
+  for h in "${ALL_HOSTS[@]}"; do
+    iv=$(skill_version_of "$(skill_dir "$h")/SKILL.md")
+    [ -z "$iv" ] && continue  # skill never installed on this host
+    found_any=1
+    if [ -n "$repo_version" ]; then
+      if [ "$iv" = "$repo_version" ]; then
+        info "ok: $h v$iv"
+      else
+        hissue "stale: $h installed v$iv, repo v$repo_version - run ./bootstrap.sh --update"
+      fi
+    else
+      info "$h: installed v$iv (fetch the repo to compare against the latest release)"
+    fi
+  done
+  if [ "$found_any" = "0" ]; then
+    hissue "no vibecode skill installed on any host - run ./bootstrap.sh to install"
+  fi
+
+  step "4/6 polycheck"
+  if command -v polycheck >/dev/null 2>&1; then
+    installed=$(polycheck --version 2>/dev/null | awk '{print $2}') || installed=""
+    latest=$(pypi_latest_version)
+    state=$(version_state "${installed:-}" "${latest:-}")
+    case "$state" in
+      current)
+        info "ok: polycheck $installed (latest release)"
+        ;;
+      outdated)
+        hissue "polycheck $installed is outdated, latest is $latest - run: pipx upgrade polycheck"
+        ;;
+      *)
+        info "polycheck $installed; could not reach PyPI (offline?) to compare"
+        ;;
+    esac
+  else
+    hissue "polycheck not found - run: pipx install polycheck"
+  fi
+
+  step "5/6 Analyzer readiness (polycheck doctor)"
+  if command -v polycheck >/dev/null 2>&1; then
+    doc=$(polycheck doctor --json "$PWD" 2>/dev/null) || doc=""
+    if [ -n "$doc" ]; then
+      printf '%s' "$doc" | python3 -c 'import json,sys
+try:
+    plan = json.load(sys.stdin)["profile_plan"]["default"]
+    print("   ready: %s/%s bundled analyzers" % (plan["ready"], plan["applicable"]))
+    agent, human = [], []
+    for m in plan["missing"]:
+        (agent if m.get("executor") == "agent" else human).append(m["name"])
+    if agent:
+        print("   fix (agent-installable): polycheck install -y " + " ".join(agent))
+    for name in human:
+        print("   fix (manual): %s - see the hint in polycheck doctor" % name)
+except Exception:
+    pass' || :
+    fi
+  else
+    info "skipped - polycheck missing (see step 4)"
+  fi
+
+  step "6/6 Verifier smoke test (polycheck verify-tools)"
+  if command -v polycheck >/dev/null 2>&1; then
+    if [ "$DRY" = "1" ]; then
+      info "[dry-run] polycheck verify-tools"
+    elif polycheck verify-tools >/dev/null 2>&1; then
+      info "ok: every installed verifier detects its seeded defects"
+    else
+      hissue "polycheck verify-tools failed - run it directly to see the failing table"
+    fi
+  else
+    info "skipped - polycheck missing (see step 4)"
+  fi
+
+  step "Health summary"
+  if [ "$HEALTH_ISSUES" -eq 0 ]; then
+    info "all checks passed - the harness is installed, current, and verified"
+  else
+    info "$HEALTH_ISSUES issue(s) found - fixes suggested above; --health never installs anything"
+    exit 1
+  fi
+}
+
 # --- handoff ---------------------------------------------------------------
 
 handoff() {
-  step "7/7 Done - your harness is wired"
+  step "$1"
   cat <<EOF
 
    What you have now:
@@ -291,7 +539,7 @@ handoff() {
       without your approval.
 
    Not installed yet (human steps): see the warnings above.
-   Re-run ./bootstrap.sh any time to update everything.
+   To update later: ./bootstrap.sh --update
 EOF
 }
 
@@ -300,13 +548,25 @@ main() {
   if [ "$DRY" = "1" ]; then
     info "dry run - no changes will be made"
   fi
-  require_pipx
-  fetch_repos
-  install_polycheck
-  resolve_hosts
-  install_analyzers
-  verify_stack
-  handoff
+  if [ "$HEALTH" = "1" ]; then
+    run_health
+    return 0
+  fi
+  if [ "$UPDATE" = "1" ]; then
+    require_pipx "1/4 Prerequisites"
+    fetch_repos "2/4 Fetching the vibecode skill into $HARNESS_DIR"
+    install_polycheck "3/4 polycheck (pipx)"
+    update_hosts "4/4 Updating the vibecode skill in your agents"
+    update_done "Done - your harness is current"
+  else
+    require_pipx "1/7 Prerequisites"
+    fetch_repos "2/7 Fetching the vibecode skill into $HARNESS_DIR"
+    install_polycheck "3/7 Installing polycheck (pipx)"
+    resolve_hosts "4/7 Wiring the skill + polycheck into your coding agent(s)"
+    install_analyzers "5/7 Installing the agent-installable analyzers"
+    verify_stack "6/7 Smoke test: do the verifiers actually work?"
+    handoff "7/7 Done - your harness is wired"
+  fi
 }
 
 main "$@"

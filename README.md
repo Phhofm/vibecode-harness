@@ -44,7 +44,7 @@ Paste this prompt into your coding agent (Claude Code, OpenCode, Kilo Code, pi, 
 Inspect https://github.com/Phhofm/vibecode-harness (read README.md and DOCS.md first).
 
 1. Check my machine's prerequisites (`git`, `python3`, `pipx`, `docker`, `sonarless`, and existing agent directories).
-2. Explain what is missing — specifically note why Docker matters for polycheck (it enables SonarQube's 30+ language deep analysis via sonarless) and separate what you can install with my approval from commands I must run myself (Docker, sonarless, system packages).
+2. Explain what is missing — specifically note why Docker matters for polycheck (it enables SonarQube's 30+ language deep analysis via sonarless) and separate what you can install with my approval (package managers — sudo's password prompt is the consent) from commands I must run myself (remote install scripts like sonarless — never piped by an agent).
 3. Summarize every file and system change you plan to make, and wait for my confirmation before running anything.
 4. Once I confirm, clone and run `./bootstrap.sh`, verify readiness with `polycheck doctor --json` and `polycheck verify-tools`, and start onboarding:
    - If we are in a codebase, offer to run the polycheck deep scan + structure/test/docs analysis and walk me through the triage plan (never fixing anything silently).
@@ -61,6 +61,15 @@ cd vibecode-harness
 ```
 
 Then open your coding agent in any project and say: **`onboard this repo`**.
+
+### Updating & Health
+
+```bash
+./bootstrap.sh --health    # read-only: is everything installed, current, and working?
+./bootstrap.sh --update    # pull the skill repo, re-sync it into your agents, upgrade polycheck
+```
+
+`--health` checks all six layers (prerequisites, skill clone, per-host skill versions, polycheck vs PyPI, analyzer readiness, verifier smoke test) and prints the exact fix command for every gap — it never installs anything itself. `--update` applies the version fixes. `--update` re-syncs the skill into every agent that already has it and upgrades polycheck — it skips `polycheck init`, analyzer installs, and the smoke test, so it is safe to run any time, and ends with `install.sh --check`, which reports the installed vs. repo skill version per agent.
 
 ## Foundations & References
 
