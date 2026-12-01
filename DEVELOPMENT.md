@@ -45,7 +45,14 @@ Design decisions:
 - npm global-prefix fix (the EACCES remediation polycheck prints) could
   be applied by the bootstrap automatically — open question whether
   that crosses the consent line.
-- After the first external user run: log their friction here.
+- First external user run PROXY (2026-11-30): a full-fleet scan on
+  Philip's real monorepo (ionic-vue-new, client/server/landingpage).
+  Friction found: a repo with committed log folders (e.g. `ai/`) needs
+  a per-repo `.markdownlint-cli2.jsonc` excludes file — nothing in the
+  bootstrap or --health mentions it, and without it the first
+  markdownlint run floods (104k findings). Candidate: the README's
+  post-install notes should say "committed log/generated folders want
+  a markdownlint excludes file".
 
 Post-build discovery (first CI run): **vibecode-skill is a private
 repo** — anonymous clone fails, which the first e2e hit immediately.
