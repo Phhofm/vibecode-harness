@@ -4,7 +4,7 @@ One-command setup that turns any machine with an AI coding agent into a verified
 
 ## Why
 
-Two good tools that take four manual setup steps to combine are tools most people never wire together. Even when they do, silently broken linters give false confidence and unguided agents erode codebases turn by turn.
+Two good tools that take four manual setup steps to combine are tools most people never wire together. Even when they do, silently broken linters give false confidence and unguided agents erode codebases turn by turn — SlopCodeBench measured it: erosion rises in 77% of agent trajectories even while tests stay green (https://gabeorlanski.github.io/posts/slop-code-bench/).
 
 `vibecode-harness` removes the setup friction and proves your verifiers actually detect defects before pointing them at real code.
 
