@@ -1,3 +1,6 @@
+[![CI](https://github.com/Phhofm/vibecode-harness/actions/workflows/ci.yml/badge.svg)](https://github.com/Phhofm/vibecode-harness/actions/workflows/ci.yml)
+[![Version](https://img.shields.io/badge/version-0.3.1-blue.svg)](README.md)
+
 # vibecode-harness
 
 One-command setup that turns any machine with an AI coding agent into a verified, disciplined engineering harness.
