@@ -681,6 +681,11 @@ except Exception:
   step "Health summary"
   if [ "$HEALTH_ISSUES" -eq 0 ]; then
     info "all checks passed - the harness is installed, current, and verified"
+    info "Next: open a fresh chat window in your project folder and paste as the first message:"
+    info "  Load the vibecode skill and start the onboarding."
+    info "Phips (the skill's co-developer persona) introduces himself and walks you through"
+    info "workspace analysis, the polycheck deep scan offer, and the improvement plan."
+    info "If Phips does not answer in the new window, run ./bootstrap.sh --health again."
   else
     info "$HEALTH_ISSUES issue(s) found - fixes suggested above; --health never installs anything"
     exit 1

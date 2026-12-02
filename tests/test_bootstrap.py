@@ -432,3 +432,20 @@ def test_health_json_works_without_python3(tmp_path: Path):
     assert data["polycheck"]["state"] == "unknown"
     assert "doctor" not in data, "doctor record requires python3 (polycheck's own dep)"
     assert data["verify_tools"] == {"state": "ok"}
+
+
+def test_health_green_outro_prints_the_starter_prompt(tmp_path: Path):
+    """The last thing a green --health prints is the ready-to-paste
+    starter prompt for the fresh chat window — the load-verification
+    moment (Phips answering IS the proof the skill is alive)."""
+    health_json_env(
+        tmp_path, clone_version="2.27", skill_version="2.27",
+        remote_head="1111111111111111111111111111111111111111",
+        pypi="0.3.22",
+    )
+    result = run_bootstrap(tmp_path, "--health", hermetic=True, path=tmp_path / "bin")
+    assert result.returncode == 0, result.stdout + result.stderr
+    out = result.stdout + result.stderr
+    assert "open a fresh chat window in your project folder" in out
+    assert "Load the vibecode skill and start the onboarding." in out
+    assert "If Phips does not answer" in out
