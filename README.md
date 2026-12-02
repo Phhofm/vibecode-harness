@@ -46,10 +46,8 @@ Inspect https://github.com/Phhofm/vibecode-harness (read README.md and DOCS.md f
 1. Check my machine's prerequisites (`git`, `python3`, `pipx`, `docker`, `sonarless`, and existing agent directories).
 2. Explain what is missing — specifically note why Docker matters for polycheck (it enables SonarQube's 30+ language deep analysis via sonarless) and separate what you can install with my approval (package managers — sudo's password prompt is the consent) from commands I must run myself (remote install scripts like sonarless — never piped by an agent).
 3. Summarize every file and system change you plan to make, and wait for my confirmation before running anything.
-4. Once I confirm, clone and run `./bootstrap.sh`, verify readiness with `polycheck doctor --json` and `polycheck verify-tools` — if any verifier fails, diagnose and fix it (missing dependencies are agent-installable) and re-run until verify-tools is green — then run `./bootstrap.sh --health` and confirm the vibecode skill shows as current on my agent host. Then start onboarding:
-   - If we are in a codebase, offer to run the polycheck deep scan + structure/test/docs analysis and walk me through the triage plan (never fixing anything silently).
-   - If this is an empty folder, tell me no codebase was detected and ask whether I want to brainstorm a new idea to build or point you to an existing repo elsewhere.
-5. Tell me to open a fresh chat window (or restart this one) so the skill loads — skills are picked up at session start, not mid-session. In the new session, greet me briefly: Phips (the skill's co-developer persona) introduces himself in one line.
+4. Once I confirm, clone and run `./bootstrap.sh`, verify readiness with `polycheck doctor --json` and `polycheck verify-tools` — if any verifier fails, diagnose and fix it (missing dependencies are agent-installable) and re-run until verify-tools is green — then run `./bootstrap.sh --health` and confirm the vibecode skill shows as current on my agent host.
+5. Tell me to open a fresh chat window in the folder where my codebase lives (or where I want to start a new project) — skills are picked up at session start, not mid-session. The vibecode skill's own onboarding takes over there: it analyzes my workspace (or asks whether I want to start a new project and brainstorms it with me), offers the polycheck deep scan, and walks me through improvements — never fixing anything silently.
 ```
 
 ### Manual Quickstart
