@@ -50,7 +50,7 @@ Design decisions:
   Friction found: a repo with committed log folders (e.g. `ai/`) needs
   a per-repo `.markdownlint-cli2.jsonc` excludes file — nothing in the
   bootstrap or --health mentions it, and without it the first
-  markdownlint run floods (104k findings). Candidate: the README's
+  markdownlint run floods (104k findings). Done — the README's
   post-install notes should say "committed log/generated folders want
   a markdownlint excludes file".
 
