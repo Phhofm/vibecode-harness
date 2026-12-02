@@ -3,3 +3,6 @@ __pycache__/
 .pytest_cache/
 *.egg-info/
 polycheck-reports/
+
+# rendered chat artifacts (never publish — they carry scan findings)
+polycheck —*.html
