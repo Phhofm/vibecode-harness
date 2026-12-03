@@ -29,6 +29,7 @@ YES=0
 UPDATE=0
 HEALTH=0
 JSON=0
+UNINSTALL=0
 HOSTS=()
 
 # Agent hosts: name → directory whose existence marks an installation.
@@ -107,6 +108,11 @@ Usage: ./bootstrap.sh [hosts...] [--dir DIR] [--dry-run]
   --health   read-only check: prerequisites, skill clone sync, per-host
              skill versions, polycheck vs PyPI, analyzer readiness, and
              the verifier smoke test; prints the fix command per gap
+  --uninstall [--dry-run]
+             remove the vibecode skill (all hosts), the instruction
+             blocks, polycheck (pipx) and its init artifacts — asks to
+             confirm; --dry-run prints the plan and removes nothing;
+             polycheck outputs/baselines are kept
   --json     with --health: emit a machine-readable JSON report instead
              of the human text (same exit codes; stdout is pure JSON)
 EOF
@@ -147,6 +153,7 @@ parse_args() {
       --yes) YES=1 ;;
       --update) UPDATE=1 ;;
       --health) HEALTH=1 ;;
+    --uninstall) UNINSTALL=1 ;;
       --json) JSON=1 ;;
       --dir) shift; HARNESS_DIR="${1:?--dir needs a value}" ;;
       --version) echo "vibecode-harness $VERSION"; exit 0 ;;
@@ -747,8 +754,92 @@ handoff() {
 EOF
 }
 
+uninstall_stack() {
+  # The removal inventory, in order: the pre-push hook FIRST (before
+  # the toolchain it calls), then the skill dirs and marker blocks,
+  # then the polycheck init artifacts, then polycheck itself. The
+  # outputs/baselines are kept (the scan results belong to the user).
+  local removed=0
+  local plan=""
+  plan="${plan}would remove: the polycheck pre-push hook in .git/hooks (this repo), if present\n"
+  local h
+  for h in kilo claude opencode pi codex; do
+    local sd
+    sd=$(skill_dir "$h")
+    if [ -d "$sd" ]; then
+      plan="${plan}would remove: $sd (vibecode skill, $h)\n"
+    fi
+    local info
+    if info=$(target_info "$h" 2>/dev/null); then
+      IFS='|' read -r _dir instr _root <<< "$info"
+      if [ -f "$instr" ] && grep -qF "$MARK_START" "$instr" 2>/dev/null; then
+        plan="${plan}would remove: the vibecode instruction block in $instr\n"
+      fi
+    fi
+  done
+  if [ -f ".polycheck.yml" ]; then
+    plan="${plan}would remove: .polycheck.yml (polycheck init artifact, this repo)\n"
+  fi
+  plan="${plan}would run: pipx uninstall polycheck\n"
+  plan="${plan}kept: polycheck outputs and baselines (polycheck-reports/, polycheck-baseline*)\n"
+
+  printf '%b' "$plan"
+  if [ "$DRY" = "1" ]; then
+    info "dry-run: nothing was removed"
+    return 0
+  fi
+
+  if [ "$YES" = "0" ]; then
+    printf 'This removes the vibecode skill, polycheck and their config artifacts. Type "uninstall" to confirm: '
+    read -r answer
+    if [ "$answer" != "uninstall" ]; then
+      echo "aborted - nothing was removed"
+      return 1
+    fi
+  fi
+
+  # 1. the pre-push hook EARLY — before the toolchain it calls.
+  if [ -f ".git/hooks/pre-push" ] && grep -q "polycheck" ".git/hooks/pre-push" 2>/dev/null; then
+    rm -f .git/hooks/pre-push
+    removed=$((removed + 1))
+  fi
+  # 2. the per-host skill dirs and instruction blocks.
+  for h in kilo claude opencode pi codex; do
+    local sd
+    sd=$(skill_dir "$h")
+    if [ -d "$sd" ]; then
+      rm -rf "$sd"
+      removed=$((removed + 1))
+    fi
+    local info
+    if info=$(target_info "$h" 2>/dev/null); then
+      IFS='|' read -r _dir instr _root <<< "$info"
+      if [ -f "$instr" ] && grep -qF "$MARK_START" "$instr" 2>/dev/null; then
+        sed -i "\|${MARK_START}\$|,\|${MARK_END}\$|d" "$instr"
+        removed=$((removed + 1))
+      fi
+    fi
+  done
+  # 3. the polycheck init artifacts.
+  if [ -f ".polycheck.yml" ]; then
+    rm -f .polycheck.yml
+    removed=$((removed + 1))
+  fi
+  # 4. polycheck itself — the toolchain LAST.
+  if command -v pipx >/dev/null 2>&1 && command -v polycheck >/dev/null 2>&1; then
+    pipx uninstall polycheck >/dev/null 2>&1 || true
+    removed=$((removed + 1))
+  fi
+  echo "uninstalled: $removed item(s). polycheck outputs and baselines were kept."
+  return 0
+}
+
 main() {
   parse_args "$@"
+  if [ "$UNINSTALL" = "1" ]; then
+    uninstall_stack
+    exit $?
+  fi
   if [ "$JSON" = "1" ] && [ "$HEALTH" = "0" ]; then
     die "--json requires --health"
   fi
