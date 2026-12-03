@@ -63,6 +63,11 @@ Update mode never re-runs `polycheck init`, never prompts for analyzers, and nev
 | `pi` | `~/.pi/agent` | `~/.pi/agent/skills/vibecode` + `~/.pi/agent/AGENTS.md` | *No native `polycheck init` target yet — use `polycheck` CLI directly* |
 | `codex` | `~/.codex` | `~/.agents/skills/vibecode` + `~/.codex/AGENTS.md` | *No native `polycheck init` target yet — use `polycheck` CLI directly* |
 
+Base dirs are **candidate lists probed in order** (same as the skill's
+install.sh — consistency-tested between the two scripts), with
+per-agent env overrides winning over every candidate. See the skill's
+DOCS.md path table for the full rule.
+
 Other MCP-capable clients (such as Antigravity or Cursor) can point their MCP config at `["polycheck", "mcp"]` and load `vibecode-skill/vibecode/SKILL.md` as a skill/rulebook.
 
 ---
