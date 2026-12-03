@@ -35,13 +35,44 @@ HOSTS=()
 # A case function, not an associative array: macOS still ships bash 3.2,
 # which lacks declare -A (vibecode skill §6: verify against the oldest
 # bash you claim to support).
+_pick_candidate() {
+  # $1 = pipe-separated candidate base dirs. First match wins:
+  # 1) a candidate whose skills dir already exists (a real install),
+  # 2) a candidate whose base dir exists (a configured home),
+  # 3) the first candidate. Empty entries (unset env overrides) are
+  # skipped. Mirrors install.sh's probing — the two scripts must agree
+  # on where agents read their skills (the consistency tests pin it).
+  local c cands="$1"
+  while [ -n "$cands" ]; do
+    c="${cands%%|*}"
+    if [ "$c" = "$cands" ]; then cands=""; fi
+    cands="${cands#*|}"
+    if [ -z "$c" ]; then continue; fi
+    if [ -d "$c/skills" ]; then printf '%s\n' "$c"; return 0; fi
+  done
+  cands="$1"
+  while [ -n "$cands" ]; do
+    c="${cands%%|*}"
+    if [ "$c" = "$cands" ]; then cands=""; fi
+    cands="${cands#*|}"
+    if [ -z "$c" ]; then continue; fi
+    if [ -d "$c" ]; then printf '%s\n' "$c"; return 0; fi
+  done
+  printf '%s\n' "${1%%|*}"
+}
+
 host_root() {
+  # Candidate lists probed in order — agents live in different
+  # locations per machine and distro (kilo at ~/.config/kilo vs
+  # ~/.kilo, found live on a real machine 2026-12-02). Per-agent env
+  # overrides (KILO_DIR, ...) win over every candidate.
+  local base
   case "$1" in
-    kilo) echo "$HOME/.kilo" ;;
-    claude) echo "$HOME/.claude" ;;
-    opencode) echo "$HOME/.config/opencode" ;;
-    pi) echo "$HOME/.pi/agent" ;;
-    codex) echo "$HOME/.codex" ;;
+    kilo) base=$(_pick_candidate "${KILO_DIR:+$KILO_DIR|}$HOME/.kilo|$HOME/.config/kilo"); echo "$base" ;;
+    claude) base=$(_pick_candidate "${CLAUDE_DIR:+$CLAUDE_DIR|}$HOME/.claude"); echo "$base" ;;
+    opencode) base=$(_pick_candidate "${OPENCODE_DIR:+$OPENCODE_DIR|}$HOME/.config/opencode"); echo "$base" ;;
+    pi) base=$(_pick_candidate "${PI_DIR:+$PI_DIR|}$HOME/.pi/agent"); echo "$base" ;;
+    codex) base=$(_pick_candidate "${CODEX_DIR:+$CODEX_DIR|}$HOME/.codex"); echo "$base" ;;
   esac
 }
 
@@ -50,11 +81,11 @@ host_root() {
 # alone does not mean the skill was ever wired there.
 skill_dir() {
   case "$1" in
-    kilo) echo "$HOME/.kilo/skills/vibecode" ;;
-    claude) echo "$HOME/.claude/skills/vibecode" ;;
-    opencode) echo "$HOME/.config/opencode/skills/vibecode" ;;
-    pi) echo "$HOME/.pi/agent/skills/vibecode" ;;
+    # codex's skills dir lives independently of its base dir (AGENTS.md
+    # at ~/.codex, skills at ~/.agents/skills) — the probing picks the
+    # base, the skills path stays fixed.
     codex) echo "$HOME/.agents/skills/vibecode" ;;
+    *) echo "$(host_root "$1")/skills/vibecode" ;;
   esac
 }
 ALL_HOSTS=(kilo claude opencode pi codex)
@@ -575,7 +606,7 @@ run_health() {
     found_any=1
     if [ -n "$repo_version" ]; then
       if [ "$iv" = "$repo_version" ]; then
-        info "ok: $h v$iv"
+        info "ok: $h v$iv ($(skill_dir "$h"))"
         record host "$h" ok "$iv"
       else
         record host "$h" stale "$iv"

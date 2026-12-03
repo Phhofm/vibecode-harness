@@ -33,7 +33,7 @@ Two good tools that take four manual setup steps to combine are tools most peopl
 ## What It Is / Best Used For
 
 - **[vibecode-skill](https://github.com/Phhofm/vibecode-skill)** — the operating rulebook (understand before coding, TDD, simplicity ladder, security checklist, verification before completion, and the **Phips** companion).
-- **[polycheck](https://github.com/Phhofm/polycheck)** — a 22-analyzer static-analysis pipeline + MCP server with anti-AI-slop metrics, honest coverage reporting, and a triage/baseline loop.
+- **[polycheck](https://github.com/Phhofm/polycheck)** — a 28-analyzer static-analysis pipeline + MCP server with anti-AI-slop metrics, honest coverage reporting, and a triage/baseline loop.
 
 **Who it is for:** Developers and teams using **Kilo Code, Claude Code, OpenCode, pi, Codex CLI, or Antigravity** who want a repeatable, single-install coding harness across machines.
 

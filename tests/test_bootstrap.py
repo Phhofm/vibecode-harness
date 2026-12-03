@@ -449,3 +449,28 @@ def test_health_green_outro_prints_the_starter_prompt(tmp_path: Path):
     assert "open a fresh chat window in your project folder" in out
     assert "Load the vibecode skill and start the onboarding." in out
     assert "If Phips does not answer" in out
+
+
+def test_health_reports_skill_at_probed_config_location(tmp_path: Path):
+    """The laptop failure mode: kilo lives at ~/.config/kilo on real
+    machines — --health must check the locations agents actually read
+    (the probed candidates), not the hardcoded legacy ones. Only the
+    config location exists here: exactly the laptop scenario."""
+    make_clone(tmp_path, repo_version="2.27")
+    cfg_kilo = tmp_path / ".config" / "kilo" / "skills" / "vibecode"
+    cfg_kilo.mkdir(parents=True)
+    (cfg_kilo / "SKILL.md").write_text(
+        "name: vibecode\nversion: 2.27\n", encoding="utf-8"
+    )
+    stub_bin(tmp_path, "pipx", "echo 'pipx 1.8.0'")
+    stub_polycheck(tmp_path)
+    stub_git(tmp_path, remote_head=None)
+    stub_curl(tmp_path, pypi_version=None)
+    for util in ("cat", "awk", "python3"):
+        stub_delegate(tmp_path, util)
+    result = run_bootstrap(tmp_path, "--health", hermetic=True, path=tmp_path / "bin")
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert ".config/kilo" in result.stdout, (
+        "the health must report the skill at the probed location"
+    )
+    assert "stale" not in result.stdout.lower(), result.stdout + result.stderr
