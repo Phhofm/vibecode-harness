@@ -20,13 +20,14 @@
 #     prompts, no smoke test.
 set -euo pipefail
 
-VERSION="0.3.2"
+VERSION="0.3.3"
 HARNESS_DIR="${HOME}/.vibecode-harness"
 SKILL_REPO="https://github.com/Phhofm/vibecode-skill.git"
 
 DRY=0
 YES=0
 UPDATE=0
+CHECK_UPDATE=0
 HEALTH=0
 JSON=0
 UNINSTALL=0
@@ -107,6 +108,24 @@ target_info() {
   esac
   printf '%s|%s|%s\n' "$(skill_dir "$1")" "$instr" "$base"
 }
+
+# The polycheck init artifact files (global scope) for a host, one per
+# line; nothing for hosts polycheck does not init. Paths mirror
+# polycheck's initializer so uninstall removes exactly what init wrote.
+polycheck_artifacts() {
+  case "$1" in
+    kilo)
+      printf '%s\n' "$HOME/.config/kilo/commands/polycheck.md" \
+                     "$HOME/.config/kilo/agents/polycheck-reviewer.md" ;;
+    opencode)
+      printf '%s\n' "$HOME/.config/opencode/commands/polycheck.md" \
+                     "$HOME/.config/opencode/agents/polycheck-reviewer.md" ;;
+    claude)
+      printf '%s\n' "$HOME/.claude/skills/polycheck/SKILL.md" \
+                     "$HOME/.claude/agents/polycheck-reviewer.md" ;;
+    *) return 0 ;;
+  esac
+}
 ALL_HOSTS=(kilo claude opencode pi codex)
 
 usage() {
@@ -170,6 +189,7 @@ parse_args() {
       --dry-run) DRY=1 ;;
       --yes) YES=1 ;;
       --update) UPDATE=1 ;;
+      --check-update) CHECK_UPDATE=1 ;;
       --health) HEALTH=1 ;;
     --uninstall) UNINSTALL=1 ;;
       --json) JSON=1 ;;
@@ -772,6 +792,25 @@ handoff() {
 EOF
 }
 
+# Compare the local clone with origin/main; purely informational.
+check_update() {
+  if ! git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+    info "update check: not a git clone - re-download to update"
+    return 0
+  fi
+  if ! git fetch origin main >/dev/null 2>&1; then
+    warn "update check: cannot reach origin (offline?)"
+    return 0
+  fi
+  local behind
+  behind=$(git rev-list --count HEAD..origin/main 2>/dev/null) || behind="?"
+  if [ "$behind" = "0" ]; then
+    info "up to date (v$VERSION)"
+  else
+    info "behind origin/main by $behind commit(s) - run ./bootstrap.sh --update"
+  fi
+}
+
 uninstall_stack() {
   # The removal inventory, in order: the pre-push hook FIRST (before
   # the toolchain it calls), then the skill dirs and marker blocks,
@@ -794,6 +833,12 @@ uninstall_stack() {
         plan="${plan}would remove: the vibecode instruction block in $instr\n"
       fi
     fi
+    local pf
+    while IFS= read -r pf; do
+      if [ -f "$pf" ]; then
+        plan="${plan}would remove: $pf (polycheck init artifact, $h)\n"
+      fi
+    done < <(polycheck_artifacts "$h")
   done
   if [ -f ".polycheck.yml" ]; then
     plan="${plan}would remove: .polycheck.yml (polycheck init artifact, this repo)\n"
@@ -844,7 +889,15 @@ uninstall_stack() {
         removed=$((removed + 1))
       fi
     fi
+    local pf
+    while IFS= read -r pf; do
+      if [ -f "$pf" ]; then
+        rm -f "$pf"
+        removed=$((removed + 1))
+      fi
+    done < <(polycheck_artifacts "$h")
   done
+  info "the MCP server entries in kilo.jsonc / opencode.jsonc / .claude.json need manual removal (JSONC editing without python3 is fragile)"
   # 3. the polycheck init artifacts.
   if [ -f ".polycheck.yml" ]; then
     rm -f .polycheck.yml
@@ -861,6 +914,10 @@ uninstall_stack() {
 
 main() {
   parse_args "$@"
+  if [ "$CHECK_UPDATE" = "1" ]; then
+    check_update
+    exit $?
+  fi
   if [ "$UNINSTALL" = "1" ]; then
     uninstall_stack
     exit $?

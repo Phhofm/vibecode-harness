@@ -474,3 +474,29 @@ def test_health_reports_skill_at_probed_config_location(tmp_path: Path):
         "the health must report the skill at the probed location"
     )
     assert "stale" not in result.stdout.lower(), result.stdout + result.stderr
+
+
+def test_check_update_reports_behind(tmp_path: Path):
+    git_sh = ("#!/bin/sh\n"
+              "case \"$1 $2\" in\n"
+              "  'rev-parse --is-inside-work-tree') echo true ;;\n"
+              "  'fetch origin') exit 0 ;;\n"
+              "  'rev-list --count') echo 3 ;;\n"
+              "esac\nexit 0\n")
+    stub_bin(tmp_path, "git", git_sh)
+    result = run_bootstrap(tmp_path, "--check-update", hermetic=True, path=tmp_path / "bin")
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "behind origin/main by 3" in result.stdout + result.stderr
+
+
+def test_check_update_reports_current(tmp_path: Path):
+    git_sh = ("#!/bin/sh\n"
+              "case \"$1 $2\" in\n"
+              "  'rev-parse --is-inside-work-tree') echo true ;;\n"
+              "  'fetch origin') exit 0 ;;\n"
+              "  'rev-list --count') echo 0 ;;\n"
+              "esac\nexit 0\n")
+    stub_bin(tmp_path, "git", git_sh)
+    result = run_bootstrap(tmp_path, "--check-update", hermetic=True, path=tmp_path / "bin")
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "up to date" in result.stdout + result.stderr

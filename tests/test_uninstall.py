@@ -38,6 +38,15 @@ def _full_fixture(tmp_path: Path) -> dict:
     )
     # polycheck init artifacts
     (tmp_path / ".polycheck.yml").write_text("profile: default\n", encoding="utf-8")
+    poly = []
+    for rel in (".config/kilo/commands/polycheck.md",
+                ".config/kilo/agents/polycheck-reviewer.md",
+                ".claude/skills/polycheck/SKILL.md",
+                ".claude/agents/polycheck-reviewer.md"):
+        f = tmp_path / rel
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text("polycheck\n", encoding="utf-8")
+        poly.append(f)
     hookdir = tmp_path / ".git" / "hooks"
     hookdir.mkdir(parents=True)
     (hookdir / "pre-push").write_text(
@@ -53,7 +62,8 @@ def _full_fixture(tmp_path: Path) -> dict:
     stub = stub_bin(tmp_path, "pipx", "echo 'pipx $@'")
     stub_delegate(tmp_path, "rm")  # the uninstall removes files
     return {"stub": stub, "agents": agents, "claudemd": claudemd,
-            "kilo_skills": skills, "claude_skills": claude / "skills" / "vibecode"}
+            "kilo_skills": skills, "claude_skills": claude / "skills" / "vibecode",
+            "poly": poly}
 
 
 def test_uninstall_dry_run_prints_plan_and_removes_nothing(tmp_path: Path):
@@ -72,6 +82,7 @@ def test_uninstall_dry_run_prints_plan_and_removes_nothing(tmp_path: Path):
     assert fx["agents"].exists() and "vibecode skill: v2.29" in fx["agents"].read_text(encoding="utf-8")
     assert (tmp_path / ".polycheck.yml").exists()
     assert (tmp_path / ".git" / "hooks" / "pre-push").exists()
+    assert all(p.exists() for p in fx["poly"]), "dry-run removes nothing"
 
 
 def test_uninstall_removes_inventory_and_keeps_outputs(tmp_path: Path):
@@ -88,6 +99,7 @@ def test_uninstall_removes_inventory_and_keeps_outputs(tmp_path: Path):
     # the polycheck init artifacts are gone
     assert not (tmp_path / ".polycheck.yml").exists()
     assert not (tmp_path / ".git" / "hooks" / "pre-push").exists()
+    assert all(not p.exists() for p in fx["poly"]), "init artifacts removed"
     # the pipx uninstall was invoked
     stub_out = (result.stdout + result.stderr)
     assert "uninstall polycheck" in stub_out
