@@ -24,7 +24,6 @@ def run_bootstrap(
 ) -> subprocess.CompletedProcess:
     env = dict(os.environ)
     if hermetic:
-        # Only the given dir: system tools cannot leak in (e.g. /usr/bin/pipx).
         env["PATH"] = str(path)
     else:
         env["PATH"] = (f"{path}{os.pathsep}" if path else "") + "/usr/bin:/bin"
@@ -35,6 +34,7 @@ def run_bootstrap(
         capture_output=True,
         text=True,
         timeout=60,
+        cwd=str(home),  # .polycheck.yml and hooks are repo-relative
         check=False,  # the tests assert on returncode and output themselves
     )
 

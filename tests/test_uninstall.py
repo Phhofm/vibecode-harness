@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from test_bootstrap import run_bootstrap, stub_bin
+from test_bootstrap import run_bootstrap, stub_bin, stub_delegate
 
 
 def _full_fixture(tmp_path: Path) -> dict:
@@ -51,6 +51,7 @@ def _full_fixture(tmp_path: Path) -> dict:
     (tmp_path / "polycheck-baseline.json").write_text("[]", encoding="utf-8")
     # pipx stub that records the uninstall call
     stub = stub_bin(tmp_path, "pipx", "echo 'pipx $@'")
+    stub_delegate(tmp_path, "rm")  # the uninstall removes files
     return {"stub": stub, "agents": agents, "claudemd": claudemd,
             "kilo_skills": skills, "claude_skills": claude / "skills" / "vibecode"}
 
@@ -58,7 +59,7 @@ def _full_fixture(tmp_path: Path) -> dict:
 def test_uninstall_dry_run_prints_plan_and_removes_nothing(tmp_path: Path):
     fx = _full_fixture(tmp_path)
     result = run_bootstrap(tmp_path, "--uninstall", "--dry-run", "--yes",
-                           hermetic=True, path=tmp_path / "bin")
+                           hermetic=True, path=f"{tmp_path / 'bin'}:/usr/bin:/bin")
     assert result.returncode == 0, result.stdout + result.stderr
     out = result.stdout + result.stderr
     assert "would remove" in out.lower()
@@ -76,7 +77,7 @@ def test_uninstall_dry_run_prints_plan_and_removes_nothing(tmp_path: Path):
 def test_uninstall_removes_inventory_and_keeps_outputs(tmp_path: Path):
     fx = _full_fixture(tmp_path)
     result = run_bootstrap(tmp_path, "--uninstall", "--yes",
-                           hermetic=True, path=tmp_path / "bin")
+                           hermetic=True, path=f"{tmp_path / 'bin'}:/usr/bin:/bin")
     assert result.returncode == 0, result.stdout + result.stderr
     # the skill dirs are gone
     assert not fx["kilo_skills"].exists()
@@ -97,6 +98,6 @@ def test_uninstall_removes_inventory_and_keeps_outputs(tmp_path: Path):
 
 def test_uninstall_marker_block_removed_but_rest_intact(tmp_path: Path):
     fx = _full_fixture(tmp_path)
-    run_bootstrap(tmp_path, "--uninstall", "--yes", hermetic=True, path=tmp_path / "bin")
+    run_bootstrap(tmp_path, "--uninstall", "--yes", hermetic=True, path=f"{tmp_path / 'bin'}:/usr/bin:/bin")
     agents = fx["agents"].read_text(encoding="utf-8")
     assert agents == "# my notes\n\n\nmore notes\n", agents

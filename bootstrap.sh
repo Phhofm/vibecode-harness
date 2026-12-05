@@ -48,7 +48,7 @@ _pick_candidate() {
     c="${cands%%|*}"
     if [ "$c" = "$cands" ]; then cands=""; fi
     cands="${cands#*|}"
-    if [ -z "$c" ]; then continue; fi
+    if [ -z "$c" ] || [ ! -d "$c/skills" ]; then continue; fi
     if [ -d "$c/skills" ]; then printf '%s\n' "$c"; return 0; fi
   done
   cands="$1"
@@ -56,7 +56,7 @@ _pick_candidate() {
     c="${cands%%|*}"
     if [ "$c" = "$cands" ]; then cands=""; fi
     cands="${cands#*|}"
-    if [ -z "$c" ]; then continue; fi
+    if [ -z "$c" ] || [ ! -d "$c" ]; then continue; fi
     if [ -d "$c" ]; then printf '%s\n' "$c"; return 0; fi
   done
   printf '%s\n' "${1%%|*}"
@@ -88,6 +88,24 @@ skill_dir() {
     codex) echo "$HOME/.agents/skills/vibecode" ;;
     *) echo "$(host_root "$1")/skills/vibecode" ;;
   esac
+}
+
+# Marker block delimiters stamped by vibecode-skill/install.sh into the
+# agent instruction file. Must match install.sh exactly so uninstall
+# removes exactly the block the installer wrote.
+MARK_START="# >>> vibecode skill >>>"
+MARK_END="# <<< vibecode skill <<<"
+
+# skill_dir|instr_file|root for a host, mirroring install.sh's target_info
+# so uninstall targets the exact files the installer wrote.
+target_info() {
+  local base instr
+  base=$(host_root "$1") || return 1
+  case "$1" in
+    claude) instr="$base/CLAUDE.md" ;;
+    *)      instr="$base/AGENTS.md" ;;
+  esac
+  printf '%s|%s|%s\n' "$(skill_dir "$1")" "$instr" "$base"
 }
 ALL_HOSTS=(kilo claude opencode pi codex)
 
@@ -310,7 +328,7 @@ install_analyzers() {
 import json, sys
 try:
     p = json.load(sys.stdin)
-    names = [m['name'] for m in p['profile_plan']['deep']['missing']
+    names = [m['name'] for m in p['profile_plan']['default']['missing']
              if m['executor'] == 'agent']
     print(' '.join(names))
 except Exception:
@@ -790,6 +808,9 @@ uninstall_stack() {
   fi
 
   if [ "$YES" = "0" ]; then
+    if [ ! -t 0 ]; then
+      die "non-interactive uninstall requires --yes"
+    fi
     printf 'This removes the vibecode skill, polycheck and their config artifacts. Type "uninstall" to confirm: '
     read -r answer
     if [ "$answer" != "uninstall" ]; then
@@ -815,7 +836,11 @@ uninstall_stack() {
     if info=$(target_info "$h" 2>/dev/null); then
       IFS='|' read -r _dir instr _root <<< "$info"
       if [ -f "$instr" ] && grep -qF "$MARK_START" "$instr" 2>/dev/null; then
-        sed -i "\|${MARK_START}\$|,\|${MARK_END}\$|d" "$instr"
+        if sed --version >/dev/null 2>&1; then
+          sed -i "\|${MARK_START}\$|,\|${MARK_END}\$|d" "$instr"
+        else
+          sed -i '' "\|${MARK_START}\$|,\|${MARK_END}\$|d" "$instr"
+        fi
         removed=$((removed + 1))
       fi
     fi

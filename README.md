@@ -1,5 +1,5 @@
 [![CI](https://github.com/Phhofm/vibecode-harness/actions/workflows/ci.yml/badge.svg)](https://github.com/Phhofm/vibecode-harness/actions/workflows/ci.yml)
-[![Version](https://img.shields.io/badge/version-0.3.1-blue.svg)](README.md)
+[![Version](https://img.shields.io/badge/version-0.3.2-blue.svg)](README.md)
 
 # vibecode-harness
 
