@@ -190,3 +190,4 @@ Open queue (next session):
 
 Handoff prompt for the next window: "Please make sure that the vibecode skill is loaded
 and active. Read DEVELOPMENT.md and continue with the open queue, step 1."
+- Context-rot countermeasure adopted stack-wide: the handoff protocol lives as skill §10 (v2.31); the decision log is in vibecode-skill/DEVELOPMENT.md (canonical — the rule lives there). This session itself ended via that protocol.
