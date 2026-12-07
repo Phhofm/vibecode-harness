@@ -20,7 +20,7 @@
 #     prompts, no smoke test.
 set -euo pipefail
 
-VERSION="0.3.3"
+VERSION="0.3.4"
 HARNESS_DIR="${HOME}/.vibecode-harness"
 SKILL_REPO="https://github.com/Phhofm/vibecode-skill.git"
 
