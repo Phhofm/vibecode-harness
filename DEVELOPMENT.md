@@ -152,3 +152,41 @@ lifecycle commands it was missing, and the consent policy got sharper.
   doctor --json philosophy) — proposed 2026-11-30, not started.
 - CI: run `--health` inside the e2e container after bootstrap
   (dogfood the health check as a release gate).
+
+## 2026-12-07 — session: enforcement + resilience (0.3.3 → 0.3.4)
+
+Shipped this session:
+- The external-plan fixes landed (a4051e5): uninstall now defines target_info/MARK_*
+  (was the root cause of 4 red tests), install_analyzers reads doctor's `default`
+  profile (was `deep` — a silent no-op), BSD-safe sed, non-TTY --uninstall guard,
+  LICENSE (MIT), README badge synced.
+- 0.3.3: `--check-update` (informational behind-check vs origin/main); uninstall removes
+  polycheck init artifacts (workflow + reviewer-agent files, paths mirrored from
+  polycheck's initializer; JSONC MCP entries stay manual by design).
+- 0.3.4: `hooks/` — the deterministic enforcement layer. session-health.sh <host>
+  (non-blocking session-start probe; closes the "instruction block without skill files"
+  failure mode) + pre-commit-main-guard.sh (blocks direct main/master commits, allows
+  the initial commit, VIBECODE_ALLOW_MAIN=1 bypass; works as a plain git hook in every
+  harness). tests/test_hooks.py (7 tests; the initial-commit edge was caught by tests
+  and is now correct guard behavior). 31/31 locally, CI green.
+- CI drift fix: the runner image now ships root-owned /opt/pipx (pipx 1.19 refuses to
+  write there) — e2e job pins PIPX_HOME/PIPX_BIN_DIR to user-owned paths.
+- Health check caught the real-machine state: the vibecode skill had vanished from all
+  four hosts while both global instruction blocks survived (silent partial removal).
+  Full bootstrap restored it: kilo/claude/opencode/codex all ok, skill_repo synced 2.30.
+  Cause undetermined (uninstall tests are exonerated — hermetic tmp homes; no uninstall
+  in bash history). The session-health hook exists precisely to make this visible.
+
+Open queue (next session):
+1. Neon 4 / external model review with the copy-paste prompt from the session chat
+   (bootstrap.sh security, skill rule contradictions, polycheck adapter/severity
+   semantics, cross-repo consistency). Verify every claim against code before acting —
+   the last external review found 2 real bugs this way.
+2. Release polish, folding verified review findings in: CONTRIBUTING.md +
+   CODE_OF_CONDUCT.md, DEVELOPMENT.md private-repo claim fix, DOCS.md cross-repo
+   dependency section, MCP-cleanup plan-note wording check, e2e-container verify-tools
+   + install.sh --check steps.
+3. Then the harness is Reddit-ready.
+
+Handoff prompt for the next window: "Please make sure that the vibecode skill is loaded
+and active. Read DEVELOPMENT.md and continue with the open queue, step 1."
