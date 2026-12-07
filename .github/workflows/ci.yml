@@ -37,6 +37,11 @@ jobs:
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
       - name: Real bootstrap (kilo host)
         run: ./bootstrap.sh kilo --yes
+        # The runner image exports PIPX_HOME=/opt/pipx (root-owned); newer
+        # pipx refuses to write there. Pin pipx to a user-owned home.
+        env:
+          PIPX_HOME: /home/runner/.local/pipx
+          PIPX_BIN_DIR: /home/runner/.local/bin
       - name: Verify the wiring
         run: |
           test -f "$HOME/.kilo/skills/vibecode/SKILL.md"
