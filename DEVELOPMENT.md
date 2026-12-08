@@ -178,15 +178,26 @@ Shipped this session:
   in bash history). The session-health hook exists precisely to make this visible.
 
 Open queue (next session):
-1. Neon 4 / external model review with the copy-paste prompt from the session chat
-   (bootstrap.sh security, skill rule contradictions, polycheck adapter/severity
-   semantics, cross-repo consistency). Verify every claim against code before acting —
-   the last external review found 2 real bugs this way.
-2. Release polish, folding verified review findings in: CONTRIBUTING.md +
-   CODE_OF_CONDUCT.md, DEVELOPMENT.md private-repo claim fix, DOCS.md cross-repo
-   dependency section, MCP-cleanup plan-note wording check, e2e-container verify-tools
-   + install.sh --check steps.
-3. Then the harness is Reddit-ready.
+1. Release polish: CONTRIBUTING.md + CODE_OF_CONDUCT.md, DEVELOPMENT.md private-repo
+   claim fix, DOCS.md cross-repo dependency section, MCP-cleanup plan-note wording
+   check, e2e-container verify-tools + install.sh --check steps.
+2. Then the harness is Reddit-ready.
+
+Done since this block was written:
+- The free-LLM external review ran (via Kilo Auto, not Neon 4) and was triaged
+  against the code: 7/10 claims real — the false-clean adapter class fixed and
+  released as polycheck 0.3.35 (363 tests, PyPI published, CI green); 3 rejected
+  with reasons (POSIX \cREc sed syntax misread as GNU alternation; gitleaks seed
+  empirically green; tomli already declared). Full triage log in
+  polycheck/DEVELOPMENT.md 2026-12-08.
+
+Decisions:
+- Branch model (2026-12-08): trunk-based on main for all three repos — solo
+  maintainer, every main commit is released and CI-gated, so main is always
+  releasable by construction. dev/<topic> branches only for risky or multi-session
+  work. The hooks/pre-commit-main-guard.sh stays an agent-facing rule for USER
+  repos, not wired in our own repos (the skill's §9 "unless the user explicitly
+  overrides" — this workflow is that override).
 
 Handoff prompt for the next window: "Please make sure that the vibecode skill is loaded
 and active. Read DEVELOPMENT.md and continue with the open queue, step 1."
