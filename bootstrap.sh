@@ -20,7 +20,7 @@
 #     prompts, no smoke test.
 set -euo pipefail
 
-VERSION="0.3.4"
+VERSION="0.3.5"
 HARNESS_DIR="${HOME}/.vibecode-harness"
 SKILL_REPO="https://github.com/Phhofm/vibecode-skill.git"
 
@@ -845,6 +845,7 @@ uninstall_stack() {
   fi
   plan="${plan}would run: pipx uninstall polycheck\n"
   plan="${plan}kept: polycheck outputs and baselines (polycheck-reports/, polycheck-baseline*)\n"
+  plan="${plan}note: the MCP server entries in kilo.jsonc / opencode.jsonc / .claude.json need manual removal (JSONC editing without python3 is fragile)\n"
 
   printf '%b' "$plan"
   if [ "$DRY" = "1" ]; then

@@ -64,11 +64,24 @@ Update mode never re-runs `polycheck init`, never prompts for analyzers, and nev
 | `codex` | `~/.codex` | `~/.agents/skills/vibecode` + `~/.codex/AGENTS.md` | *No native `polycheck init` target yet — use `polycheck` CLI directly* |
 
 Base dirs are **candidate lists probed in order** (same as the skill's
-install.sh — consistency-tested between the two scripts), with
+install.sh — the two scripts are kept in agreement by hand), with
 per-agent env overrides winning over every candidate. See the skill's
 DOCS.md path table for the full rule.
 
 Other MCP-capable clients (such as Antigravity or Cursor) can point their MCP config at `["polycheck", "mcp"]` and load `vibecode-skill/vibecode/SKILL.md` as a skill/rulebook.
+
+---
+
+## Cross-repo Dependencies
+
+The harness owns no tool logic — it chains two standalone repos, and their documented interfaces are the contract:
+
+| Dependency | Source | Install-time steps | Verified by `--health` |
+|------------|--------|--------------------|------------------------|
+| [vibecode-skill](https://github.com/Phhofm/vibecode-skill) | `git clone` (or `gh repo clone` fallback) into `$HARNESS_DIR/vibecode-skill` | `install.sh <host>` wires skills + instruction blocks; `polycheck init --host <host> --scope global` for supported hosts | Per-host installed `SKILL.md` version vs the clone; clone vs origin/main |
+| [polycheck](https://github.com/Phhofm/polycheck) | `pipx install/upgrade polycheck` (public PyPI) | `polycheck install -y` for agent-class analyzers; `polycheck verify-tools` smoke test | Installed version vs PyPI latest; `polycheck doctor` readiness; `verify-tools` |
+
+**Versioning:** the bootstrap installs the newest published polycheck and the current skill repo HEAD — no pins. Compatibility rests on two deliberate couplings kept in agreement by hand: `bootstrap.sh`'s path tables mirror the skill's `install.sh` (the candidate-list probing must agree between the two scripts), and the instruction-block markers in `bootstrap.sh` must match `install.sh`'s exactly so uninstall removes exactly what the installer wrote. A change to either coupling lands in both repos together.
 
 ---
 
@@ -108,10 +121,11 @@ To simulate a completely fresh Ubuntu machine locally using Docker (matching CI'
 ```bash
 docker run --rm -v "$PWD":/harness -w /harness ubuntu:24.04 bash -c '
   set -e
-  apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq git python3 pipx
+  apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq git python3 pipx curl
   ./bootstrap.sh kilo --yes
   export PATH="$HOME/.local/bin:$PATH"
   polycheck verify-tools
+  "$HOME/.vibecode-harness/vibecode-skill/install.sh" --check
 '
 ```
 

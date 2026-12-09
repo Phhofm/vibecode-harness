@@ -1,5 +1,5 @@
 [![CI](https://github.com/Phhofm/vibecode-harness/actions/workflows/ci.yml/badge.svg)](https://github.com/Phhofm/vibecode-harness/actions/workflows/ci.yml)
-[![Version](https://img.shields.io/badge/version-0.3.4-blue.svg)](README.md)
+[![Version](https://img.shields.io/badge/version-0.3.5-blue.svg)](README.md)
 
 # vibecode-harness
 
@@ -25,7 +25,7 @@ Two good tools that take four manual setup steps to combine are tools most peopl
 
 `bootstrap.sh` chains two standalone tools in one reviewable pass, without ever piping remote scripts into a shell:
 
-1. **Clones `vibecode-skill`** (with `gh` fallback if private) and wires it into your agent's skills + session instructions (`AGENTS.md` / `CLAUDE.md`) so it loads first thing in every new chat.
+1. **Clones `vibecode-skill`** (with authenticated `gh` fallback when an anonymous clone fails) and wires it into your agent's skills + session instructions (`AGENTS.md` / `CLAUDE.md`) so it loads first thing in every new chat.
 2. **Installs `polycheck`** via `pipx` and runs `polycheck init` for supported hosts (Kilo Code, Claude Code, OpenCode) plus `polycheck doctor` to plan missing analyzers.
 3. **Smoke-tests the fleet** with `polycheck verify-tools` against seeded defects so broken analyzers fail immediately instead of hiding in your repo.
 4. **Starts onboarding** — deep scan + triage on an existing repo, or a goal-first brainstorm in an empty workspace.

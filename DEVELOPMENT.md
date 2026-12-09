@@ -62,6 +62,11 @@ from the installed binary, so the polycheck clone was never needed).
 The fallback chain is git clone → authenticated `gh repo clone` → clear
 error naming `gh auth login`. CI e2e skips cleanly without a
 `HARNESS_PAT` secret and runs the full bootstrap once the secret exists.
+(2026-12-09 correction: **both sibling repos are public now** — verified
+`private: false` for vibecode-skill and polycheck via the GitHub API.
+The `gh` fallback stays as defense-in-depth for rate limits and
+transient clone failures, not privacy. The README's "with gh fallback
+if private" wording was updated in the same pass.)
 
 ## Current state (2026-11-30, v0.3.1)
 
@@ -181,6 +186,7 @@ Open queue (next session):
 1. Release polish: CONTRIBUTING.md + CODE_OF_CONDUCT.md, DEVELOPMENT.md private-repo
    claim fix, DOCS.md cross-repo dependency section, MCP-cleanup plan-note wording
    check, e2e-container verify-tools + install.sh --check steps.
+   — DONE 2026-12-09, session block at the end of this file.
 2. Then the harness is Reddit-ready.
 
 Done since this block was written:
@@ -202,3 +208,44 @@ Decisions:
 Handoff prompt for the next window: "Please make sure that the vibecode skill is loaded
 and active. Read DEVELOPMENT.md and continue with the open queue, step 1."
 - Context-rot countermeasure adopted stack-wide: the handoff protocol lives as skill §10 (v2.31); the decision log is in vibecode-skill/DEVELOPMENT.md (canonical — the rule lives there). This session itself ended via that protocol.
+
+## 2026-12-09 — session: release polish (0.3.4 → 0.3.5)
+
+Open-queue step 1 shipped; step 2 (Reddit-ready) is next.
+
+- **CONTRIBUTING.md + CODE_OF_CONDUCT.md**: short and tailored, not boilerplate —
+  the repo's real invariants (bash 3.2, no `curl | bash`, thin-orchestrator boundary,
+  trunk-based main, docs-in-same-commit), the hermetic test setup, the CI-mirror
+  docker command. CoC adapted from Contributor Covenant in spirit for a
+  single-maintainer project.
+- **Private-repo claim fixed**: both sibling repos verified public (GitHub API,
+  `private: false`, 2026-12-09). Correction appended to the 2026-11-27 discovery
+  block; README's "with gh fallback if private" reworded to "when an anonymous
+  clone fails". The `gh` fallback stays as defense-in-depth for rate limits and
+  transient failures, not privacy.
+- **DOCS.md cross-repo dependency section**: the two dependencies with their
+  sources, install-time steps, and what `--health` verifies for each; no pins
+  (newest polycheck, skill HEAD); the two kept-in-agreement couplings named
+  (path tables, instruction-block markers). Wording softened where it
+  overclaimed: "consistency-tested between the two scripts" → "kept in
+  agreement by hand" — no cross-repo consistency test exists; a path-table
+  comparison test is a candidate guardrail, deferred (the skill repo is not
+  present in this repo's CI).
+- **MCP-cleanup plan note (test-first)**: `--uninstall --dry-run` now states
+  the manual MCP JSONC cleanup (`kilo.jsonc / opencode.jsonc / .claude.json`)
+  in the plan itself — previously the note only printed during the real run,
+  so the preview and the execution disagreed. New failing test first, plan
+  line added, suite green.
+- **e2e-container gate extended**: after the health gate, the container also
+  runs `polycheck verify-tools` (non-gating, same wording as the `e2e` job —
+  missing npm analyzers are expected in a bare container) and
+  `install.sh --check` (gating: a fresh bootstrap must report green). DOCS.md's
+  local docker sim mirrors both steps.
+- **Version bump 0.3.5** + README badge + a new consistency test pinning
+  `VERSION` ↔ badge (two-place fact, guarded mechanically per skill §3).
+
+| Gate | Command | Result |
+| --- | --- | --- |
+| Tests | `pytest -q tests/` | 33 passed (2 new: plan note, version pin) |
+| Shell | `shellcheck -S warning bootstrap.sh`, `bash -n` | clean |
+| E2E | local ubuntu:24.04 container, exact CI-mirror script (2m24s) | HARNESS-CONTAINER-TEST-PASSED + HEALTH-JSON-GATE-PASSED; verify-tools exited 0 with zero warnings (npm-based analyzers honestly "skipped", vulture/zizmor detected their seeds); `install.sh --check`: "kilo: v2.34, block yes - OK" |

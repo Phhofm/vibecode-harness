@@ -70,5 +70,7 @@ jobs:
             ./bootstrap.sh --health --json > health-report.json
             ./bootstrap.sh --health --json > /tmp/health-report.json
             python3 scripts/health_gate.py /tmp/health-report.json
+            polycheck verify-tools || echo "WARNING: a verifier failed its own verification - see the table; the bootstrap itself succeeded (missing analyzers are expected in a bare container)"
+            "$HOME/.vibecode-harness/vibecode-skill/install.sh" --check
             echo HARNESS-CONTAINER-TEST-PASSED
           '

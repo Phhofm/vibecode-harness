@@ -500,3 +500,18 @@ def test_check_update_reports_current(tmp_path: Path):
     result = run_bootstrap(tmp_path, "--check-update", hermetic=True, path=tmp_path / "bin")
     assert result.returncode == 0, result.stdout + result.stderr
     assert "up to date" in result.stdout + result.stderr
+
+
+def test_version_badge_matches_bootstrap_version():
+    """The version lives in two places (bootstrap.sh, README badge); pin
+    them together instead of trusting manual sync (vibecode §3)."""
+    import re
+
+    version = re.search(
+        r'^VERSION="([^"]+)"', (REPO / "bootstrap.sh").read_text(encoding="utf-8"), re.M
+    )
+    badge = re.search(
+        r"badge/version-([0-9.]+)-blue", (REPO / "README.md").read_text(encoding="utf-8")
+    )
+    assert version and badge, "both the VERSION constant and the badge must exist"
+    assert version.group(1) == badge.group(1)

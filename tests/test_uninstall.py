@@ -85,6 +85,19 @@ def test_uninstall_dry_run_prints_plan_and_removes_nothing(tmp_path: Path):
     assert all(p.exists() for p in fx["poly"]), "dry-run removes nothing"
 
 
+def test_uninstall_dry_run_plan_mentions_manual_mcp_cleanup(tmp_path: Path):
+    """The plan must agree with itself: the MCP JSONC entries are the one
+    thing --uninstall never touches, so the dry-run preview has to say so
+    instead of surprising the user mid-run."""
+    _full_fixture(tmp_path)
+    result = run_bootstrap(tmp_path, "--uninstall", "--dry-run", "--yes",
+                           hermetic=True, path=f"{tmp_path / 'bin'}:/usr/bin:/bin")
+    assert result.returncode == 0, result.stdout + result.stderr
+    out = result.stdout + result.stderr
+    assert "kilo.jsonc / opencode.jsonc / .claude.json" in out, out
+    assert "manual" in out.lower(), out
+
+
 def test_uninstall_removes_inventory_and_keeps_outputs(tmp_path: Path):
     fx = _full_fixture(tmp_path)
     result = run_bootstrap(tmp_path, "--uninstall", "--yes",
