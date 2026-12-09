@@ -119,7 +119,8 @@ python3 -m pytest -q tests/       # local dry-run sequencing tests
 To simulate a completely fresh Ubuntu machine locally using Docker (matching CI's `e2e-container` job):
 
 ```bash
-docker run --rm -v "$PWD":/harness -w /harness ubuntu:24.04 bash -c '
+docker run --rm --tmpfs /harness/.ruff_cache --tmpfs /harness/.mypy_cache \
+  -v "$PWD":/harness -w /harness ubuntu:24.04 bash -c '
   set -e
   apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq git python3 pipx curl
   ./bootstrap.sh kilo --yes
@@ -128,6 +129,8 @@ docker run --rm -v "$PWD":/harness -w /harness ubuntu:24.04 bash -c '
   "$HOME/.vibecode-harness/vibecode-skill/install.sh" --check
 '
 ```
+
+The `--tmpfs` flags keep the in-container scan's cache writes (`.ruff_cache`, `.mypy_cache`) out of your mounted repo — without them the container's root-owned caches land in your working copy (CI discards its runner, so it doesn't need the flags).
 
 - `bootstrap.sh` — main orchestrator
 - `tests/test_bootstrap.py` — dry-run & prerequisite tests (no network)

@@ -7,7 +7,7 @@ One-command setup that turns any machine with an AI coding agent into a verified
 
 ## Why
 
-Two good tools that take four manual setup steps to combine are tools most people never wire together. Even when they do, silently broken linters give false confidence and unguided agents erode codebases turn by turn — SlopCodeBench measured it: erosion rises in 77% of agent trajectories even while tests stay green (https://gabeorlanski.github.io/posts/slop-code-bench/).
+Two good tools that take four manual setup steps to combine are tools most people never wire together. Even when they do, silently broken linters give false confidence and unguided agents erode codebases turn by turn — SlopCodeBench measured it: structural erosion rises in 80% of agent trajectories and verbosity in 89.8%, and no agent solved any problem end-to-end ([arXiv:2603.24755](https://arxiv.org/abs/2603.24755)).
 
 `vibecode-harness` removes the setup friction and proves your verifiers actually detect defects before pointing them at real code.
 
@@ -75,7 +75,7 @@ Then open your coding agent in any project and say: **`onboard this repo`**.
 
 ## Foundations & References
 
-- **SlopCodeBench** ([arXiv:2603.24755](https://arxiv.org/abs/2603.24755)) — empirical evidence that agents erode codebases even when tests stay green.
+- **SlopCodeBench** ([arXiv:2603.24755](https://arxiv.org/abs/2603.24755)) — empirical evidence that agent-written code degrades across iterative extension: erosion rises in 80% of trajectories, verbosity in 89.8%.
 - **No AI Slop Manifesto** ([slopmanifesto.com](https://www.slopmanifesto.com/)) — let deterministic linters and type-checkers catch everything they can.
 - **Standalone tools:** [vibecode-skill](https://github.com/Phhofm/vibecode-skill) · [polycheck](https://github.com/Phhofm/polycheck).
 

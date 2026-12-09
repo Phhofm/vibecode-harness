@@ -188,6 +188,7 @@ Open queue (next session):
    check, e2e-container verify-tools + install.sh --check steps.
    — DONE 2026-12-09, session block at the end of this file.
 2. Then the harness is Reddit-ready.
+   — DONE 2026-12-09 (session block at the end of this file).
 
 Done since this block was written:
 - The free-LLM external review ran (via Kilo Auto, not Neon 4) and was triaged
@@ -249,3 +250,45 @@ Open-queue step 1 shipped; step 2 (Reddit-ready) is next.
 | Tests | `pytest -q tests/` | 33 passed (2 new: plan note, version pin) |
 | Shell | `shellcheck -S warning bootstrap.sh`, `bash -n` | clean |
 | E2E | local ubuntu:24.04 container, exact CI-mirror script (2m24s) | HARNESS-CONTAINER-TEST-PASSED + HEALTH-JSON-GATE-PASSED; verify-tools exited 0 with zero warnings (npm-based analyzers honestly "skipped", vulture/zizmor detected their seeds); `install.sh --check`: "kilo: v2.34, block yes - OK" |
+
+## 2026-12-09 — session: Reddit-readiness pass (queue step 2)
+
+- **The load-bearing stat was wrong.** The README cited "erosion rises in
+  77% of agent trajectories even while tests stay green" — 77% (and
+  polycheck's 75.5%) appear nowhere in SlopCodeBench. Verified against the
+  full paper text (arXiv HTML, 2603.24755): **erosion rises in 80% of
+  trajectories, verbosity in 89.8%** (contribution list); no agent solved
+  any problem end-to-end (abstract). Likely origin of the misread: Table 1's
+  per-agent erosion index for Opus 4.6 (0.774±0.132), the highest in the
+  table. Both READMEs now cite the verified numbers (polycheck fixed in its
+  own repo, 4c7ec3d); the unsupported "even while tests stay green" framing
+  was dropped everywhere — the paper's degradation metrics are
+  trajectory-level and separate from its test-pass-rate columns.
+- **Link sweep:** all 8 external links return 200; the arXiv ID's page
+  title verified as "SlopCodeBench: Benchmarking How Coding Agents Degrade
+  Over Long-Horizon Iterative Tasks".
+- **"28-analyzer" claim verified** against polycheck's own README ("28
+  bundled analyzers").
+- **Repo metadata gap:** the GitHub About description and topics are empty
+  — the first thing a Reddit visitor sees after the click. `gh repo edit`
+  failed with HTTP 403 (the stored token lacks repo-admin scope); the
+  ready-made description + topics text goes to the user for the 30-second
+  UI fix or an administration:write token.
+- **Local sim hygiene (real fix):** running the DOCS docker sim could leave
+  root-owned `.ruff_cache`/`.mypy_cache` in the mounted repo (this machine
+  carried two root-owned pairs from Nov 30 + today, which broke any
+  in-repo polycheck run). Fix verified by probe: `--tmpfs` flags over both
+  cache paths keep container writes out of the host — container wrote,
+  host listing unchanged. Cleanup for existing litter:
+  `sudo rm -rf .ruff_cache .mypy_cache`.
+- **Mechanical sweep:** full pr-profile run on a disposable copy (the
+  root-owned caches block in-place runs): every applicable tool ran,
+  0 findings after filtering.
+
+| Gate | Command | Result |
+| --- | --- | --- |
+| Links | curl status check, 8 external URLs | all 200 |
+| Claims | arXiv full-text grep; polycheck README cross-check | 80% / 89.8% verified; "28" matches |
+| Scan | `polycheck run (copy) --profile pr` | all applicable tools, 0 findings |
+| tmpfs probe | container write vs host listing | HOST-UNCHANGED |
+| CI | push → run on main | green (shell, e2e, e2e-container) |
